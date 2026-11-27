@@ -9,19 +9,21 @@
 export const DROWN_Y = -0.9;
 
 /** Taille de l'île principale (1 = première version). */
-export const ISLE = 1.9;
+export const ISLE = 2.6;
 const S = ISLE;
+/** Les positions du décor sont écrites pour l'île d'origine (1,9) puis agrandies d'autant. */
+export const K = ISLE / 1.9;
 /** Rayon du rivage selon l'angle (côte découpée). La mer à l'écran utilise la même formule. */
 export function shoreR(a: number) {
   return S * (15.5 + 2.0 * Math.sin(3 * a + 1.2) + 1.1 * Math.sin(5 * a + 0.4) + 0.6 * Math.sin(9 * a + 2));
 }
 /** L'îlot du phare, au nord. */
-export const ISLET = { x: 0, z: 46, r: 9 };
-export function isletR(a: number) { return ISLET.r + .7 * Math.sin(4 * a) + .35 * Math.sin(7 * a + 1); }
+export const ISLET = { x: 0, z: 46 * K, r: 12 };
+export function isletR(a: number) { return ISLET.r + .9 * Math.sin(4 * a) + .45 * Math.sin(7 * a + 1); }
 const ss = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
 /** La colline rocheuse (point haut de l'île). */
-export const HILL = { x: 6 * S, z: -5.5 * S, h: 3.6 };
+export const HILL = { x: 6 * S, z: -5.5 * S, h: 4.2 };
 
 function beach(r: number, R: number) {
   const d = r / R;
@@ -35,13 +37,13 @@ export function mainH(x: number, z: number) {
   let h = beach(r, R);
   h += 0.45 * ss(0.62, 0.15, d) * (1 + 0.4 * Math.sin(x * .45) * Math.cos(z * .4));  // dune herbeuse au centre
   h += ss(0.7, 0.35, d) * (0.32 * Math.sin(x * .19 + 1.3) * Math.cos(z * .23 - .4) + 0.16 * Math.sin(x * .41 - z * .37));  // prés vallonnés
-  h += HILL.h * ss(7.5, 2.4, Math.hypot(x - HILL.x, z - HILL.z));                  // colline
+  h += HILL.h * ss(9.5, 3, Math.hypot(x - HILL.x, z - HILL.z));                    // colline
   return h;
 }
 /** Relief de l'îlot seul. */
 export function isletH(x: number, z: number) {
   const ix = x - ISLET.x, iz = z - ISLET.z, ir = Math.hypot(ix, iz);
-  return beach(ir, isletR(Math.atan2(iz, ix))) + .5 * ss(5, 1, ir);
+  return beach(ir, isletR(Math.atan2(iz, ix))) + .5 * ss(7, 1, ir);
 }
 /** Hauteur du sol (sable, dune, colline ; sous l'eau au-delà du rivage). */
 export function terrainH(x: number, z: number) {
@@ -57,10 +59,12 @@ export function nearestLand(x: number, z: number) {
 
 /** Obstacles : cylindres (palmiers, rochers, colonnes) et boîtes (cabane, caisses, ponton, pont). top = hauteur absolue. */
 export type Solid =
-  | { k: 'c'; x: number; z: number; r: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean; grp?: string; rot?: number }
-  | { k: 'b'; x0: number; z0: number; x1: number; z1: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean; grp?: string; rot?: number };
+  | { k: 'c'; x: number; z: number; r: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean; grp?: string; rot?: number; meta?: HouseMeta }
+  | { k: 'b'; x0: number; z0: number; x1: number; z1: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean; grp?: string; rot?: number; meta?: HouseMeta };
+/** Une maison du village : largeur w (selon x) et profondeur d en mètres (multiples de 2), style, côté de la porte. */
+export interface HouseMeta { w: number; d: number; style: 'colombage' | 'brique' | 'tour'; door: 'n' | 's' | 'e' | 'w' }
 /** Ce qui peut voler en éclats (Explosion, tornade). */
-export const BREAKABLE = new Set(['cabane', 'maison', 'cabanon', 'caisse', 'caisse2', 'muret', 'colonne', 'arche', 'coffre', 'tonneau', 'barriere', 'etal', 'tour', 'moulin', 'arbre', 'sapin', 'tente', 'puits', 'epave']);
+export const BREAKABLE = new Set(['cabane', 'maison', 'cabanon', 'chariot', 'caisse', 'caisse2', 'muret', 'colonne', 'arche', 'coffre', 'tonneau', 'barriere', 'etal', 'tour', 'moulin', 'arbre', 'sapin', 'tente', 'puits', 'epave']);
 /** L'herbe pousse ici (le reste est du sable) : sert à la fois au dessin et au feu. */
 export function isGrassy(x: number, z: number) {
   const di = Math.hypot(x - ISLET.x, z - ISLET.z) / isletR(Math.atan2(z - ISLET.z, x - ISLET.x));
@@ -68,87 +72,96 @@ export function isGrassy(x: number, z: number) {
   const d = Math.hypot(x, z) / shoreR(Math.atan2(z, x));
   if (d > .9) return false;
   if (d < .64 + Math.sin(x * .33 + 1) * Math.cos(z * .3) * .08) return true;
-  return Math.hypot(x - HILL.x, z - HILL.z) < 6.5 && terrainH(x, z) > 1.6;
+  return Math.hypot(x - HILL.x, z - HILL.z) < 8.5 && terrainH(x, z) > 1.6;
 }
 /** Branchements vers l'état vivant de l'île (mer gelée, sol glissant), fournis par la grille. */
 export const SURF = { ice: (_x: number, _z: number) => false, slip: (_x: number, _z: number) => false };
 export const ICE_Y = .1;
 
 const cyl = (x: number, z: number, r: number, h: number, tag: string): Solid => {
-  const g = terrainH(x, z); return { k: 'c', x, z, r, base: g - 1, top: g + h, tag };
+  x *= K; z *= K; const g = terrainH(x, z); return { k: 'c', x, z, r, base: g - 1, top: g + h, tag };
+};
+/** Une maison du kit : boîte de collision jusqu'au faîte (on ne monte pas sur les toits en pente). */
+const house = (cx: number, cz: number, w: number, d: number, style: HouseMeta['style'], door: HouseMeta['door']): Solid => {
+  const s = box(cx, cz, w, d, style === 'tour' ? 9.5 : 6.6, style === 'tour' ? 'tour' : 'maison'); s.meta = { w, d, style, door }; return s;
 };
 const box = (cx: number, cz: number, w: number, d: number, h: number, tag: string, top?: number): Solid => {
-  const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+  cx *= K; cz *= K; const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
   const pts = [terrainH(x0, z0), terrainH(x1, z0), terrainH(x0, z1), terrainH(x1, z1), terrainH(cx, cz)];
   return { k: 'b', x0, z0, x1, z1, base: Math.min(...pts) - 1, top: top ?? Math.max(...pts) + h, tag };
 };
 
-export const PALMS: [number, number, number][] = [
+const PALMS0: [number, number, number][] = [
   // palmeraie à l'ouest
   [-19, -5, .2], [-22.5, -1, 1.7], [-17, 1.5, 3.1], [-21, 5, 4.4], [-24.5, -6.5, 5.2], [-18.5, -10, .7],
   // ailleurs
   [6.5, 16, 2.1], [-4.8, -21, 4.1], [21.8, 6.6, 1.2], [-11.5, -24, .9], [25, -6.8, 2.6], [-1.9, 25.2, 4.6], [14, 20, 3.4],
   // îlot
-  [ISLET.x - 4.5, ISLET.z + 1.5, 1.4], [ISLET.x + 5, ISLET.z - 2.5, 3.9],
+  [ISLET.x / K - 4.5, ISLET.z / K + 1.5, 1.4], [ISLET.x / K + 5, ISLET.z / K - 2.5, 3.9],
 ];
+export const PALMS = PALMS0.map(([x, z, s]) => [x * K, z * K, s] as [number, number, number]);
 const PIER_A = -Math.PI / 2;
 const pierR = shoreR(PIER_A);
 export const PIER = { a: PIER_A, r0: pierR - 2.5, r1: pierR + 8, w: 2.4, top: 0.8 };
 /** Le pont de corde vers l'îlot (axe z, x = 0). */
 export const BRIDGE = { x: 0, z0: shoreR(Math.PI / 2) - 2.5, z1: ISLET.z - isletR(-Math.PI / 2) + 2.2, w: 2.2, top: .9 };
-export const LIGHTHOUSE = { x: ISLET.x + 1.5, z: ISLET.z + 2.5, r: 1.8, h: 10 };
+export const LIGHTHOUSE = { x: ISLET.x + 2, z: ISLET.z + 3.4, r: 1.8, h: 10 };
 export const CABIN = { x: -11.4, z: 8 };
 /** Le moulin, au sommet de la colline. */
 export const MILL = { x: HILL.x, z: HILL.z };
 /** Grands arbres feuillus et sapins : [x, z, graine]. */
 export const TREES: [number, number, number][] = [
-  [-3.5, -11, 1], [4.5, -18, 2], [-14.5, -4.5, 3], [10, 5.5, 4], [2.5, 11, 5], [-9, -7.5, 6], [14.5, 1, 7], [-20, 9.5, 8],
-  [-6.5, 19.5, 9], [8.5, 17.5, 10], [-13, 18.5, 11], [17.5, -16.5, 12], [-9, -19.5, 13], [-24, 1.5, 14], [21, 13, 15], [-1, 21.5, 16],
-  [ISLET.x + 4.8, ISLET.z + 4.6, 17], [ISLET.x - 3.8, ISLET.z + 5.2, 18],
+  [-3.5, -11, 1], [4.5, -18, 2], [-14.5, -4.5, 3], [10, 5.5, 4], [2.5, 11, 5], [-9, -7.5, 6], [14.5, 1, 7],
+  [-6.5, 19.5, 9], [8.5, 17.5, 10], [-13, 18.5, 11], [17.5, -16.5, 12], [-9, -19.5, 13], [21, 13, 15], [-1, 21.5, 16],
+  [ISLET.x / K + 4.8, ISLET.z / K + 4.6, 17], [ISLET.x / K - 3.8, ISLET.z / K + 5.2, 18],
+  // l'île agrandie : un bosquet au nord-est, des arbres le long des prés
+  [12, 15, 19], [15.5, 17, 20], [10.5, 20, 21], [-17.5, -8, 22], [24, 4, 23], [-2, -20.5, 24], [6.5, 23, 25], [-15, 21.5, 26],
 ];
-export const PINES: [number, number, number][] = [[7.2, -14.8, 1], [16, -12.6, 2], [16.3, -7.2, 3], [6.6, -6.4, 4], [12.5, -15.8, 5], [9.6, -16.2, 6], [17.8, -10, 7]];
+export const PINES: [number, number, number][] = [[6.6, -15.2, 1], [16.2, -12.8, 2], [16.8, -6.8, 3], [6.2, -6, 4], [12.5, -16.4, 5], [9.2, -16.8, 6], [18.2, -10, 7], [18.5, -16, 8], [3.8, -11.5, 9]];
 
 export const SOLIDS: Solid[] = [
-  // le camp : cabane (toit plat praticable) et caisses pour y grimper
-  box(CABIN.x, CABIN.z, 3.4, 3.0, 2.45, 'cabane'),
-  box(CABIN.x + 2.25, CABIN.z + 1.1, 1, 1, .95, 'caisse'),
-  box(CABIN.x + 2.25, CABIN.z + 2.15, 1, 1, 1.75, 'caisse2'),
-  box(CABIN.x - .6, CABIN.z - 2.25, 1, 1, .95, 'caisse'),
+  // le village : maisons à colombages et en pierre, caisses
+  house(CABIN.x, CABIN.z, 4, 6, 'colombage', 'e'),
+  box(CABIN.x + 2.6, CABIN.z + 3.2, 1, 1, .95, 'caisse'), box(CABIN.x + 2.6, CABIN.z + 4.1, 1, 1, 1.75, 'caisse2'),
+  box(CABIN.x - .6, CABIN.z - 3.6, 1, 1, .95, 'caisse'),
   cyl(-1.2, 1.4, .75, .35, 'feu'),
   // docks au sud
-  box(2.2, -pierR + 4.5, 1, 1, .95, 'caisse'), box(3.3, -pierR + 4.2, 1, 1, .95, 'caisse'), box(2.7, -pierR + 5.4, 1, 1, 1.75, 'caisse2'),
-  box(-3.2, -pierR + 4, 1, 1, .95, 'caisse'),
+  box(2.2, -pierR / K + 4.5, 1, 1, .95, 'caisse'), box(3.3, -pierR / K + 4.2, 1, 1, .95, 'caisse'), box(2.7, -pierR / K + 5.4, 1, 1, 1.75, 'caisse2'),
+  box(-3.2, -pierR / K + 4, 1, 1, .95, 'caisse'),
   // ruines du temple, à l'est
   box(17.5, 3.4, .7, 3.6, 1.25, 'muret'), box(21.5, -1.2, 3.6, .7, 1.25, 'muret'), box(22.8, 6.2, 2.6, .7, 1.05, 'muret'),
   cyl(19.4, -3.4, .55, 3.2, 'colonne'), cyl(24.2, 1.8, .55, 3.2, 'colonne'), cyl(19.6, 8.4, .55, 1.3, 'colonne'), cyl(24.6, -3.6, .55, .9, 'colonne'),
   // murets épars
   box(-7.6, -14.4, 3.4, .7, 1.25, 'muret'), box(-20.8, -2.8, .7, 2.6, 1.05, 'muret'), box(4, 13.5, 3, .7, 1.1, 'muret'),
   // le village : seconde maison, cabanon, étal du marché, puits, tonneaux, barrières
-  box(-18.6, 15.2, 3.2, 2.8, 2.3, 'maison'),
-  box(-5.4, 14.6, 2.2, 1.9, 1.9, 'cabanon'),
+  house(-18.6, 15.6, 6, 4, 'brique', 's'),
+  house(-5.6, 15.8, 4, 4, 'colombage', 's'),
+  house(-21, 9.5, 4, 4, 'brique', 'e'),
   box(-6.3, 10.8, 2.4, 1.1, 1.05, 'etal'),
   cyl(-15.6, 3.2, .85, .9, 'puits'),
   cyl(-9.3, 12.1, .4, .95, 'tonneau'), cyl(-8.5, 12.6, .4, .95, 'tonneau'), cyl(-13.6, 11.1, .4, .95, 'tonneau'), cyl(-17.4, 12.3, .4, .95, 'tonneau'),
-  box(-15.6, 17.6, 3, .18, .85, 'barriere'), box(-10.4, 17.6, 3, .18, .85, 'barriere'), box(-21.7, 11.4, .18, 3, .85, 'barriere'),
+  box(-15.6, 17.6, 3, .18, .85, 'barriere'), box(-10.4, 17.6, 3, .18, .85, 'barriere'), box(-24.2, 11.4, .18, 3, .85, 'barriere'),
   // les arches de pierre, au bord des ruines
   cyl(18.2, 9.6, .5, 3.4, 'arche'), cyl(20.8, 10.6, .5, 3.4, 'arche'),
   cyl(19.6, -6.4, .5, 3.4, 'arche'), cyl(21.9, -7.6, .5, 3.4, 'arche'),
   // la tour de guet, au sud-ouest ; le camp de la palmeraie ; l'épave échouée
-  cyl(-14.2, -19.6, 1.7, 6.6, 'tour'),
+  house(-14.2, -19.6, 4, 4, 'tour', 'n'),
   box(-21.5, -8.6, 2.6, 2.2, 1.7, 'tente'),
-  box(Math.cos(-2.5) * shoreR(-2.5) * .84, Math.sin(-2.5) * shoreR(-2.5) * .84, 4.2, 1.8, 1.5, 'epave'),
+  box(Math.cos(-2.5) * shoreR(-2.5) * .84 / K, Math.sin(-2.5) * shoreR(-2.5) * .84 / K, 4.2, 1.8, 1.5, 'epave'),
   box(5.6, -26.1, 1, 1, .95, 'caisse'), cyl(-2.8, -26.2, .4, .95, 'tonneau'), cyl(4.4, -24.4, .4, .95, 'tonneau'),
   // le moulin
-  cyl(MILL.x, MILL.z, 1.5, 6.2, 'moulin'),
+  cyl(MILL.x / K, MILL.z / K, 1.5, 6.2, 'moulin'),
+  // le chariot et l'étal ambulant
+  box(-15.6, 12.2, 1.9, 4, 1.5, 'chariot'), box(-2.8, 12.4, 3, 1.1, 1.05, 'etal'),
   // rochers
   cyl(15.6, 12.2, 1.6, 1.25, 'rocher'), cyl(-11, -16.8, 1.3, 1, 'rocher'), cyl(3, 21.3, 1.1, .8, 'rocher'),
   cyl(8, -3.4, .9, .65, 'rocher'), cyl(-9.5, 20.1, 1.4, 1.05, 'rocher'), cyl(24, -14.8, 1.2, .9, 'rocher'),
   cyl(-26.3, 10.5, 1.2, .9, 'rocher'), cyl(9.6, -21.5, 1.5, 1.1, 'rocher'), cyl(-4, 7.5, .8, .55, 'rocher'),
   // îlot : phare et coffre
-  cyl(LIGHTHOUSE.x, LIGHTHOUSE.z, LIGHTHOUSE.r, LIGHTHOUSE.h, 'phare'),
-  box(ISLET.x - 3, ISLET.z - 3.5, 1.2, .8, .8, 'coffre'),
+  cyl(LIGHTHOUSE.x / K, LIGHTHOUSE.z / K, LIGHTHOUSE.r, LIGHTHOUSE.h, 'phare'),
+  box(ISLET.x / K - 3, ISLET.z / K - 3.5, 1.3, .8, .7, 'coffre'),
   // palmiers, arbres, sapins
-  ...PALMS.map(([x, z]) => cyl(x, z, .3, 6, 'palmier')),
+  ...PALMS0.map(([x, z]) => cyl(x, z, .3, 6, 'palmier')),
   ...TREES.map(([x, z]) => cyl(x, z, .42, 6.5, 'arbre')),
   ...PINES.map(([x, z]) => cyl(x, z, .32, 7, 'sapin')),
 ];
@@ -165,7 +178,7 @@ SOLIDS.filter(s => s.tag === 'arche').forEach((s, i) => { s.grp = 'arche' + (i >
 export const DYN: Solid[] = [];
 
 // Index spatial : chaque case de 4 m connaît les obstacles qui la touchent (le serveur teste des milliers de points par seconde).
-const CELL = 4, IX0 = -44, IZ0 = -44, IW = 22, IH = 28;
+const CELL = 4, IX0 = -60, IZ0 = -60, IW = 30, IH = 38;
 const BUCKETS: Solid[][] = Array.from({ length: IW * IH }, () => []);
 for (const s of SOLIDS) {
   const [x0, x1, z0, z1] = s.k === 'c' ? [s.x - s.r, s.x + s.r, s.z - s.r, s.z + s.r] : [s.x0, s.x1, s.z0, s.z1];
@@ -181,9 +194,9 @@ function near(x: number, z: number) {
 /** Points d'apparition (cercle autour du centre), décalés s'ils tombent dans un obstacle. */
 export const SPAWNS = Array.from({ length: 8 }, (_, i) => {
   for (let k = 0; k < 60; k++) {
-    const a = i / 8 * Math.PI * 2 + .3 + k * .05 * (k % 2 ? 1 : -1), r = 13 - (k % 5) * .6, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const a = i / 8 * Math.PI * 2 + .3 + k * .05 * (k % 2 ? 1 : -1), r = 17.5 - (k % 5) * .8, x = Math.cos(a) * r, z = Math.sin(a) * r;
     const free = SOLIDS.every(s => s.k === 'c' ? Math.hypot(x - s.x, z - s.z) > s.r + 1.4 : x < s.x0 - 1.4 || x > s.x1 + 1.4 || z < s.z0 - 1.4 || z > s.z1 + 1.4);
-    if (free && Math.hypot(x - HILL.x, z - HILL.z) > 6) return { x, z };
+    if (free && Math.hypot(x - HILL.x, z - HILL.z) > 8.5) return { x, z };
   }
   return { x: 0, z: 0 };
 });

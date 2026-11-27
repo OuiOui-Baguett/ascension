@@ -181,3 +181,5 @@ input[type=range] { width: 100%; accent-color: var(--gold); height: 28px; }
   .brand .pre { font-size: 11px; }
 }
 @media (max-width: 760px) { .screen { flex-direction: column; } .brand { text-align: center; } .menu.wide { flex-direction: column; } }
+#loading .lbar { width: 220px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; margin-top: 6px; }
+#loading .lbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold2), #fff3c4); transition: width .2s; }

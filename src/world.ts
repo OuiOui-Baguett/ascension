@@ -10,6 +10,8 @@ import { Grid, G, ST, BASE } from '../shared/grid';
 import { GROVE } from '../shared/elements';
 import type { PSys } from './particles';
 import { structure, buildForest, buildLife, M as DM } from './decor';
+import type { Kit } from './kit';
+import { buildHouse, propFor, kitForest, kitGround, makeLiving, villageClutter } from './village';
 
 const rnd = (() => { let s = 11; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 export const std = (color: THREE.ColorRepresentation, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, metalness: 0, ...o });
@@ -73,7 +75,7 @@ export interface World {
   reset(): void;
 }
 
-export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World {
+export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: Kit): World {
   const high = quality === 'high';
   const anim: ((t: number, dt: number) => void)[] = [];
   const HORIZON = new THREE.Color('#cfdcef');
@@ -310,7 +312,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
         }`,
     });
     const bladeM = mk(false), flowerM = mk(true);
-    const dens = quality === 'high' ? 42 : quality === 'medium' ? 18 : 8, TILE = 8;
+    const dens = quality === 'high' ? 28 : quality === 'medium' ? 12 : 6, TILE = 8;
     const blocked = (x: number, z: number) => SOLIDS.some(s => s.k === 'c' ? Math.hypot(x - s.x, z - s.z) < s.r + .1 : x > s.x0 - .1 && x < s.x1 + .1 && z > s.z0 - .1 && z < s.z1 + .1);
     for (let tz = G.z0; tz < G.z0 + G.h; tz += TILE) for (let tx = G.x0; tx < G.x0 + G.w; tx += TILE) {
       const off: number[] = [], dat: number[] = [], fOff: number[] = [], fDat: number[] = [];
@@ -397,8 +399,13 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
     g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     return g;
   }
+  // le décor fait avec les kits : ni fusionné ni mélangé au reste (formats de sommets différents)
+  const kitG = new THREE.Group(); scene.add(kitG);
+  const livingT = { value: 0 };
+  if (kit && !location.search.includes('nolive')) { makeLiving(kit, { uState: { value: stateTex }, uG: { value: GU }, uT: livingT }); anim.push(t => { livingT.value = t; }); }
   for (const s of SOLIDS) {
     if (s.tag !== 'rocher' || s.k !== 'c') continue;
+    if (kit) { const o = propFor(kit, s); if (o) { kitG.add(o); continue; } }
     const g = terrainH(s.x, s.z), m = new THREE.Mesh(rockGeo(s.x * 3 + s.z), rockM);
     m.scale.set(s.r * 1.08, s.top - g + .2, s.r * 1.08); m.position.set(s.x, g - .1, s.z); m.rotation.y = s.x;
     shade(m); statics.add(m);
@@ -428,6 +435,10 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
   SOLIDS.forEach((s, idx) => {
     if (s.tag === 'arbre' || s.tag === 'sapin') return;
     if (s.grp && byGrp.has(s.grp)) { breakables.set(idx, byGrp.get(s.grp)!); return; }
+    if (kit && s.tag !== 'rocher') {
+      const k = (s.tag === 'maison' || s.tag === 'tour') && s.k === 'b' && s.meta ? buildHouse(kit, s, DM.stone) : propFor(kit, s);
+      if (k) { if (s.brk) { scene.add(k); breakables.set(idx, k); if (s.grp) byGrp.set(s.grp, k); } else kitG.add(k); return; }
+    }
     const deco = structure(s, anim);
     if (deco) { shade(deco); if (s.brk) { scene.add(deco); breakables.set(idx, deco); if (s.grp) byGrp.set(s.grp, deco); merge(deco, deco); } else statics.add(deco); return; }
     const grp = new THREE.Group();
@@ -505,7 +516,8 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
 
   // ---------- buissons, fleurs hautes, coquillages ----------
   const bushM = std('#356f24', { roughness: .95 }), bush2 = std('#4a8f2e', { roughness: .95 });
-  for (let i = 0; i < 70; i++) {
+  if (kit) { kitGround(kit, scene, quality === 'low'); villageClutter(kit, kitG); }
+  for (let i = 0; i < (kit ? 0 : 70); i++) {
     const a = rnd() * 6.28, r = 2 + rnd() * 26, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.hypot(x + 1.2, z - 1.4) < 7) continue;
     if (SOLIDS.some(s => s.k === 'c' ? Math.hypot(s.x - x, s.z - z) < s.r + 1.2 : x > s.x0 - 1.2 && x < s.x1 + 1.2 && z > s.z0 - 1.2 && z < s.z1 + 1.2)) continue;
@@ -524,7 +536,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
     const m = new THREE.Mesh(starG, std(i % 2 ? '#ff7a59' : '#ffb347', { side: THREE.DoubleSide })); m.position.set(x, terrainH(x, z) + .02, z); m.rotation.y = rnd() * 6; m.scale.setScalar(.8 + rnd() * .6); statics.add(m);
   }
   // galets et cailloux
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < (kit ? 0 : 90); i++) {
     const a = rnd() * 6.28, R = shoreR(a) * (.55 + rnd() * .4), x = Math.cos(a) * R, z = Math.sin(a) * R;
     if (terrainH(x, z) < .05) continue;
     const m = new THREE.Mesh(rockGeo(i + 50), rockM), s = .08 + rnd() * .2; m.scale.set(s, s * .6, s); m.position.set(x, terrainH(x, z) - .02, z); m.rotation.y = rnd() * 6; m.receiveShadow = true; statics.add(m);
@@ -551,7 +563,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
 
   // ---------- grands arbres et sapins, papillons et mouettes ----------
   const forestT = { value: 0 };
-  const forest = buildForest(scene, stateTex, GU, forestT);
+  const forest = kit ? kitForest(kit, scene) : buildForest(scene, stateTex, GU, forestT);
   anim.push(t => { forestT.value = t; });
   const felled = new Set<number>();
   const spots: THREE.Vector3[] = [];

@@ -5,7 +5,7 @@
 // de la propagation du feu, de la glace et du décor détruit.
 // ============================================================
 import type { ClientMsg, ServerMsg, PlayerInfo, Settings, SnapRow, Cast } from './protocol';
-import { MAX_PLAYERS, TICK_MS, teamsFor, S } from './protocol';
+import { MAX_PLAYERS, TICK_MS, teamsFor, S, MAX_PCT_CHOICES } from './protocol';
 import { SPAWNS, SOLIDS, DYN, SURF, segBlocked, terrainH, groundAt, DROWN_Y, nearestLand, solidAt, type Solid } from './island';
 import { MOVE, RESPAWN_MS, SHIELD_MS, newBody, stepBody, applyFields, knock, stunFor, type Body } from './fight';
 import { ELEMS, ELEM_IDS, FLAME, GEL, GUST, GROVE, BLAST, HOLE, TWISTER, STATUS, SPLASH, entPos, treeSolid, type ElemId, type Ent } from './elements';
@@ -17,7 +17,7 @@ interface Player {
   id: string; token: string; name: string; conn: Conn | null; bot: Bot | null; color: number; team: number; el: [ElemId, ElemId]; room: Room | null; goneAt: number;
   x: number; y: number; z: number; yaw: number; pitch: number; st: number; vx: number; vz: number; t: number; slot: number;
   pct: number; lives: number; alive: boolean; out: boolean; respawnAt: number; shield: number;
-  lastBy: string | null; lastAt: number; cd: Record<string, number>; rootUntil: number; burnUntil: number;
+  lastBy: string | null; lastAt: number; cd: Record<string, number>; rootUntil: number; burnUntil: number; koPct?: boolean;
 }
 interface Proj { pid: number; owner: string; e: ElemId; s: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; until: number }
 interface Pending { at: number; e: ElemId; owner: string; x: number; y: number; z: number }
@@ -100,7 +100,7 @@ export class Core {
         let code = '';
         do code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join(''); while (this.rooms.has(code));
         const room: Room = {
-          code, players: [], phase: 'lobby', settings: { lives: 3, mode: 'ffa' }, startAt: 0, out: [], projs: [], pid: 0, pending: [],
+          code, players: [], phase: 'lobby', settings: { lives: 3, mode: 'ffa', maxPct: 150 }, startAt: 0, out: [], projs: [], pid: 0, pending: [],
           grid: new Grid(), ents: new Map(), tickAt: new Map(), trees: new Map(), broken: new Set(), burnAcc: 0,
         };
         this.rooms.set(code, room); this.addTo(room, me); return;
@@ -138,6 +138,7 @@ export class Core {
         if (!host || r.phase !== 'lobby') return;
         if (m.lives !== undefined) r.settings.lives = Math.max(1, Math.min(5, Math.round(m.lives) || 3));
         if (m.mode === 'ffa' || m.mode === 'duo' || m.mode === 'coop') r.settings.mode = m.mode;
+        if (m.maxPct !== undefined && MAX_PCT_CHOICES.includes(m.maxPct)) r.settings.maxPct = m.maxPct;
         this.lobby(r); return;
       case 'start': if (host && r.phase === 'lobby') this.start(r); return;
       case 'in':
@@ -325,6 +326,7 @@ export class Core {
       if (o.st === 'root') b.root = Math.max(b.root, (o.dur ?? 0) / 1000);
       if (o.st === 'slow') b.slow = Math.max(b.slow, (o.dur ?? 0) / 1000);
     }
+    this.overload(r, t, now);
     this.all(r, { t: 'hit', id: t.id, by: by.id, e, pct: Math.round(t.pct), ix: r2(ix), iy: r2(iy), iz: r2(iz), stun: r2(stun), x: r2(x), y: r2(y), z: r2(z), big: kb > 14, add: o.add, st: o.st, dur: o.dur });
     this.stats(r);
   }
@@ -338,14 +340,21 @@ export class Core {
     if (now < t.shield) return false;
     t.pct = Math.min(999, t.pct + dmg);
     if (by) { t.lastBy = by.id; t.lastAt = now; }
+    if (t.room) this.overload(t.room, t, now);
     return true;
   }
+  /** Jauge pleine : K.O. sur place, même sans tomber à l'eau. */
+  private overload(r: Room, t: Player, now: number) {
+    const max = r.settings.maxPct;
+    if (max > 0 && t.pct >= max && t.alive && !t.out) t.koPct = true;
+    void r; void now;
+  }
 
-  private ko(r: Room, p: Player, now: number) {
+  private ko(r: Room, p: Player, now: number, why?: 'pct') {
     if (!p.alive || p.out) return;
     p.alive = false; p.lives--;
     const by = p.lastBy && p.lastBy !== p.id && now - p.lastAt < 8000 ? p.lastBy : null;
-    this.all(r, { t: 'ko', id: p.id, by, lives: p.lives, x: p.x, z: p.z });
+    this.all(r, { t: 'ko', id: p.id, by, lives: p.lives, x: p.x, z: p.z, why });
     if (p.lives <= 0) { p.out = true; r.out.push(p.id); } else p.respawnAt = now + RESPAWN_MS;
     this.stats(r);
     this.checkEnd(r);
@@ -367,7 +376,7 @@ export class Core {
       const d = Math.min(...r.players.filter(q => q !== p && q.alive && q.team !== p.team).map(q => Math.hypot(q.x - s.x, q.z - s.z)), 99);
       if (d > bd) { bd = d; best = s; }
     }
-    p.alive = true; p.pct = 0; p.shield = now + SHIELD_MS; p.lastBy = null; p.rootUntil = 0; p.burnUntil = 0;
+    p.alive = true; p.pct = 0; p.shield = now + SHIELD_MS; p.lastBy = null; p.rootUntil = 0; p.burnUntil = 0; p.koPct = false;
     p.x = best.x; p.z = best.z; p.y = terrainH(best.x, best.z) + 9; p.yaw = Math.atan2(best.x, best.z); p.t = 0;
     if (p.bot) p.bot.body = newBody(p.x, p.y, p.z);
     this.all(r, { t: 'spawn', id: p.id, x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw) });
@@ -649,6 +658,8 @@ export class Core {
       this.stepProjs(r, now, dt);
       this.stepPending(r, now);
       this.stepEnts(r, now);
+      for (const p of r.players) if (p.koPct) { p.koPct = false; if (p.alive && !p.out && r.phase === 'play') this.ko(r, p, now, 'pct'); }
+      if (r.phase !== 'play') continue;
       if (statsDirty) this.stats(r);
       if (r.grid.changed.size) this.all(r, { t: 'grid', c: r.grid.diff() });
       const rows: SnapRow[] = r.players.map(p => [p.id, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch),

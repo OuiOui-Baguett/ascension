@@ -27,13 +27,15 @@ export class Engine {
     this.renderer.shadowMap.enabled = this.quality !== 'low';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(this.ratio);
-    this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
+    // anticrénelage matériel (MSAA x4) sur PC : bords des feuillages et des toits plus propres que le SMAA seul
+    const msaa = !TOUCH && this.quality !== 'low' ? 4 : 0;
+    this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: msaa });
     this.composer.addPass(new RenderPass(scene, camera));
 
     // seul ce qui dépasse 1 (sorts, flammes, éclats) s'illumine : le décor reste net et coloré
     const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: .3, intensity: 1.05, radius: .65, resolutionScale: TOUCH ? .5 : 1 } as any);
-    this.composer.addPass(new EffectPass(camera, bloom, new HueSaturationEffect({ saturation: .12 }), new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }),
-      new VignetteEffect({ darkness: .38, offset: .3 }), new SMAAEffect({ preset: TOUCH ? SMAAPreset.LOW : SMAAPreset.HIGH })));
+    this.composer.addPass(new EffectPass(camera, bloom, new HueSaturationEffect({ saturation: .18 }), new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }),
+      new VignetteEffect({ darkness: .32, offset: .3 }), ...(msaa ? [] : [new SMAAEffect({ preset: TOUCH ? SMAAPreset.LOW : SMAAPreset.HIGH })])));
     this.resize();
     addEventListener('resize', () => this.resize());
   }

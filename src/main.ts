@@ -10,7 +10,9 @@ import { Engine, TOUCH } from './engine';
 import { buildWorld } from './world';
 import { FX, glowOf, colOf } from './fx';
 import { makeParticles } from './particles';
-import { Mage, Viewmodel, colorOf, COLORS, pctColor } from './avatars';
+import { makeMage, setMageModel, Viewmodel, colorOf, COLORS, pctColor, pctCfg, type AnyMage } from './avatars';
+import { loadKit, type Kit } from './kit';
+import { installToon } from './toon';
 import { Input, keyLabel as keyLabelOf } from './input';
 import { Net, LOCAL } from './net';
 import { audioUnlock, sfx, setMuted, isMuted } from './audio';
@@ -20,7 +22,7 @@ import type { Action } from './input';
 import { MOVE, newBody, stepBody, applyFields } from '../shared/fight';
 import { ELEMS, ELEM_IDS, treeSolid, type ElemId } from '../shared/elements';
 import { terrainH, segBlocked, DYN, SOLIDS, SURF, type Solid } from '../shared/island';
-import { S, type PlayerInfo, type ServerMsg, type Mode, type Cast } from '../shared/protocol';
+import { S, MAX_PCT_CHOICES, type PlayerInfo, type ServerMsg, type Mode, type Cast } from '../shared/protocol';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -33,7 +35,15 @@ const camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, .08, 10
 scene.add(camera);
 const engine = new Engine(canvas, scene, camera);
 const P = makeParticles(scene, engine.quality === 'high');
-const world = buildWorld(scene, engine.quality, P);
+// les modèles 3D (kits CC0) se chargent avant de construire l'île ; l'éclairage « animé » est en place avant le premier rendu
+if (!params.has('notoon')) installToon();
+let kit: Kit | undefined;
+try {
+  const bar = $('#loading i');
+  kit = await loadKit(k => { if (bar) bar.style.width = `${Math.round(k * 100)}%`; });
+  setMageModel(kit.mage);
+} catch (e) { console.warn('kits indisponibles, décor simplifié', e); }
+const world = buildWorld(scene, engine.quality, P, kit);
 const fx = new FX(scene, P);
 const input = new Input(canvas, $('#joy'), $('#joy i'));
 for (const [id, a] of [['#b-bolt', 'bolt'], ['#b-spell', 'spell'], ['#b-jump', 'jump'], ['#b-dash', 'dash'], ['#b-swap', 'swap']]) input.bindButton($(id), a);
@@ -85,7 +95,7 @@ type Screen = 'title' | 'lobby' | 'play';
 let screen: Screen = 'title';
 let lobby: Extract<ServerMsg, { t: 'lobby' }> | null = null;
 let training = 0;
-interface Other { info: PlayerInfo; m: Mage | null; buf: { t: number; x: number; y: number; z: number; yaw: number; pitch: number; st: number }[]; pct: number; lives: number; last: THREE.Vector3; st: number }
+interface Other { info: PlayerInfo; m: AnyMage | null; buf: { t: number; x: number; y: number; z: number; yaw: number; pitch: number; st: number }[]; pct: number; lives: number; last: THREE.Vector3; st: number }
 const others = new Map<string, Other>();
 const me = {
   body: newBody(0, 1, 0), yaw: 0, pitch: 0, alive: false, out: false, seq: 0, color: 0, el: ['feu', 'givre'] as [ElemId, ElemId], slot: 0,
@@ -149,6 +159,10 @@ $('#rmbot').onclick = () => net.send({ t: 'bot', add: false });
 $('#leave').onclick = () => { net.send({ t: 'leave' }); lobby = null; show('title'); screen = 'title'; };
 $('#start').onclick = () => { audioUnlock(); net.send({ t: 'start' }); };
 document.querySelectorAll<HTMLElement>('[data-l]').forEach(b => b.onclick = () => { if (lobby) net.send({ t: 'settings', lives: lobby.settings.lives + +b.dataset.l! }); });
+document.querySelectorAll<HTMLElement>('[data-mx]').forEach(b => b.onclick = () => {
+  if (!lobby) return; const i = MAX_PCT_CHOICES.indexOf(lobby.settings.maxPct ?? 150);
+  net.send({ t: 'settings', maxPct: MAX_PCT_CHOICES[(i + +b.dataset.mx! + MAX_PCT_CHOICES.length) % MAX_PCT_CHOICES.length] });
+});
 $('#again').onclick = () => { audioUnlock(); net.send({ t: 'start' }); };
 $('#toLobby').onclick = () => { endMatch(); show('lobby'); };
 $('#quit').onclick = () => { endMatch(); net.send({ t: 'leave' }); lobby = null; show('title'); screen = 'title'; };
@@ -163,6 +177,8 @@ function renderLobby() {
   $('#l-players').innerHTML = list.map(p => `<li style="--c:${COLORS[p.color % 8]};--t:${TEAMC[p.team % 4]}"><i></i><span>${esc(p.name)}</span>${p.el.map(icon).join('')}${mode !== 'ffa' ? ` <em>${teamName(p.team)}</em>` : ''}${p.id === net.id ? ' <small>toi</small>' : p.bot ? ' <small>bot</small>' : p.host ? ' <small>hôte</small>' : ''}</li>`).join('');
   document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => { b.classList.toggle('on', b.dataset.mode === mode); b.disabled = !host; });
   $('#l-lives').textContent = String(lobby.settings.lives);
+  const mx = lobby.settings.maxPct ?? 150; $('#l-max').textContent = mx ? `${mx} %` : 'Aucune';
+  document.querySelectorAll<HTMLButtonElement>('[data-mx]').forEach(b => b.disabled = !host);
   for (const id of ['#addbot', '#rmbot', '#start']) ($(id) as HTMLButtonElement).disabled = !host;
   document.querySelectorAll<HTMLButtonElement>('[data-l]').forEach(b => b.disabled = !host);
   const tip = mode === 'duo' ? 'Duos : les potes ensemble, puis les bots par deux. Pas de dégâts entre coéquipiers.' : mode === 'coop' ? 'Tous les potes contre tous les bots.' : '';
@@ -175,7 +191,8 @@ function setupMatch(m: Extract<ServerMsg, { t: 'start' }>) {
   endMatch();
   screen = 'play'; show('play'); $('#end').classList.add('hidden');
   world.reset(); for (const s of SOLIDS) s.gone = false;
-  for (const p of m.players) others.set(p.id, { info: p, m: p.id === net.id ? null : new Mage(scene, p.name, p.color, p.el), buf: [], pct: 0, lives: m.lives, last: new THREE.Vector3(), st: 0 });
+  pctCfg.max = lobby?.settings.maxPct ?? 150;
+  for (const p of m.players) others.set(p.id, { info: p, m: p.id === net.id ? null : makeMage(scene, p.name, p.color, p.el), buf: [], pct: 0, lives: m.lives, last: new THREE.Vector3(), st: 0 });
   const mine = m.players.find(p => p.id === net.id);
   me.color = mine?.color ?? 0; me.team = mine?.team ?? -1; me.el = mine?.el ?? myEl; me.slot = 0;
   for (const o of others.values()) o.m?.setAlly(o.info.team === me.team);
@@ -222,7 +239,7 @@ function renderCards() {
     return `<div class="pcard${o.info.id === net.id ? ' me' : ''}${out ? ' out' : ''}${teamGame && o.info.team === me.team ? ' ally' : ''}" style="--c:${COLORS[o.info.color % 8]}"><small>${esc(o.info.id === net.id ? 'Toi' : o.info.name)}</small><b style="color:${pctColor(o.pct)}">${out ? 'K.O.' : o.pct + '%'}</b><em>${'◆'.repeat(Math.max(0, o.lives))}</em></div>`;
   }).join('');
   const b = $('#mypct');
-  (b.querySelector('b') as HTMLElement).textContent = me.out ? 'Éliminé' : `${me.pct} %`;
+  (b.querySelector('b') as HTMLElement).textContent = me.out ? 'Éliminé' : pctCfg.max ? `${me.pct} / ${pctCfg.max} %` : `${me.pct} %`;
   (b.querySelector('b') as HTMLElement).style.color = pctColor(me.pct);
   (b.querySelector('span') as HTMLElement).textContent = '◆'.repeat(Math.max(0, me.lives));
 }
@@ -353,16 +370,17 @@ net.onMsg = m => {
       break;
     }
     case 'ko': {
-      fx.splash(m.x, m.z); sfx.splash(nearMe(m.x, m.z));
+      const boom = m.why === 'pct';
+      if (boom) { const o2 = others.get(m.id); fx.beam(m.x, terrainH(m.x, m.z), m.z, colorOf(o2?.info.color ?? 0)); sfx.ko(); } else { fx.splash(m.x, m.z); sfx.splash(nearMe(m.x, m.z)); }
       const o = others.get(m.id); if (o) o.lives = m.lives;
       const who = `<b style="--c:${colorHex(m.id)}">${esc(m.id === net.id ? 'Toi' : nameOf(m.id))}</b>`;
-      feed(m.by ? `<b style="--c:${colorHex(m.by)}">${esc(m.by === net.id ? 'Toi' : nameOf(m.by))}</b> ✦ ${who} à l'eau` : `${who} est tombé à l'eau`);
+      feed(boom ? `${who} a explosé, jauge pleine${m.by ? ` (<b style="--c:${colorHex(m.by)}">${esc(m.by === net.id ? 'Toi' : nameOf(m.by))}</b>)` : ''}` : m.by ? `<b style="--c:${colorHex(m.by)}">${esc(m.by === net.id ? 'Toi' : nameOf(m.by))}</b> ✦ ${who} à l'eau` : `${who} est tombé à l'eau`);
       if (m.id === net.id) {
         me.alive = false; me.deadT = performance.now(); me.deadX = m.x; me.deadZ = m.z; me.lives = m.lives;
         if (m.lives <= 0) { me.out = true; center('ÉLIMINÉ', 'Tu regardes la fin de la manche', 2500); }
-        else center('PLOUF !', `Encore ${m.lives} vie${m.lives > 1 ? 's' : ''}… retour dans un instant`, 2200);
+        else center(boom ? 'SURCHARGE !' : 'PLOUF !', `${boom ? 'Ta jauge a lâché. ' : ''}Encore ${m.lives} vie${m.lives > 1 ? 's' : ''}… retour dans un instant`, 2200);
         sfx.ko();
-      } else if (m.by === net.id) { center('À L\'EAU !', `${nameOf(m.id)} est éjecté`, 1200); const c = $('#cross'); c.classList.remove('hit', 'kill'); void c.offsetWidth; c.classList.add('kill'); }
+      } else if (m.by === net.id) { center(boom ? 'SURCHARGE !' : 'À L\'EAU !', `${nameOf(m.id)} ${boom ? 'a explosé' : 'est éjecté'}`, 1200); const c = $('#cross'); c.classList.remove('hit', 'kill'); void c.offsetWidth; c.classList.add('kill'); }
       renderCards(); break;
     }
     case 'spawn': {

@@ -6,7 +6,7 @@
 // ============================================================
 import { terrainH, isGrassy } from './island';
 
-export const G = { x0: -38, z0: -38, w: 76, h: 100 };
+export const G = { x0: -52, z0: -52, w: 104, h: 134 };
 export const N_CELLS = G.w * G.h;
 export const ST = { normal: 0, burning: 1, burnt: 2, frozen: 3, lush: 4 } as const;
 export const BASE = { water: 0, sand: 1, grass: 2 } as const;

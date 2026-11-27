@@ -40,6 +40,7 @@
       <div class="col">
         <div class="seg" id="l-mode"><button data-mode="ffa">Chacun pour soi</button><button data-mode="duo">Duos</button><button data-mode="coop">Potes contre bots</button></div>
         <div class="row set"><span>Vies</span><div class="step"><button data-l="-1" class="btn sq">−</button><b id="l-lives">3</b><button data-l="1" class="btn sq">+</button></div></div>
+        <div class="row set" title="Au-delà de cette jauge, le mage explose sur place et perd une vie"><span>Jauge max</span><div class="step"><button data-mx="-1" class="btn sq">−</button><b id="l-max">150 %</b><button data-mx="1" class="btn sq">+</button></div></div>
         <div class="row"><button id="addbot" class="btn">+ Bot</button><button id="rmbot" class="btn">− Bot</button><button id="leave" class="btn ghost">Quitter</button></div>
         <button id="start" class="btn gold big">Lancer le duel</button>
         <p id="l-note" class="note"></p>
@@ -83,7 +84,7 @@
   <div id="settings" class="screen hidden"></div>
   <div id="rotate">Tourne ton téléphone pour jouer ↻</div>
   <div id="toast"></div>
-  <div id="loading"><b>Naufragés</b><span>L'île se réveille…</span></div>
+  <div id="loading"><b>Naufragés</b><span>L'île se réveille…</span><div class="lbar"><i></i></div></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
