@@ -10,7 +10,7 @@ export class Input {
   private pressed = new Set<string>();
   /** boutons tenus enfoncés (frapper en continu) */
   held = new Set<string>();
-  private lookT = 0;
+  private lookT = 0; private wheelT = 0;
   private keys = new Set<string>();
   private joyId = -1; private joyO = { x: 0, y: 0 }; private lookId = -1; private lookP = { x: 0, y: 0 };
   enabled = false;
@@ -22,8 +22,10 @@ export class Input {
       if (e.repeat) return;
       if (e.code === 'Space') { this.pressed.add('jump'); e.preventDefault(); }
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.pressed.add('dash');
-      if (e.code === 'KeyE' || e.code === 'KeyF') this.pressed.add('blast');
-      if (e.code === 'KeyR') this.pressed.add('ult');
+      if (e.code === 'KeyE') this.pressed.add('spell');
+      if (e.code === 'KeyF' || e.code === 'KeyR' || e.code === 'Tab') { this.pressed.add('swap'); e.preventDefault(); }
+      if (e.code === 'Digit1' || e.code === 'Numpad1') this.pressed.add('slot1');
+      if (e.code === 'Digit2' || e.code === 'Numpad2') this.pressed.add('slot2');
     });
     addEventListener('keyup', e => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -31,9 +33,10 @@ export class Input {
     canvas.addEventListener('mousedown', e => {
       if (this.touch || !this.enabled) return;
       if (document.pointerLockElement !== canvas) { canvas.requestPointerLock?.(); return; }
-      if (e.button === 0) { this.pressed.add('punch'); this.held.add('punch'); } else if (e.button === 2) this.pressed.add('blast');
+      if (e.button === 0) { this.pressed.add('bolt'); this.held.add('bolt'); } else if (e.button === 2) this.pressed.add('spell');
     });
-    addEventListener('mouseup', e => { if (e.button === 0) this.held.delete('punch'); });
+    addEventListener('mouseup', e => { if (e.button === 0) this.held.delete('bolt'); });
+    canvas.addEventListener('wheel', e => { if (this.enabled && Math.abs(e.deltaY) > 2 && e.timeStamp - this.wheelT > 160) { this.pressed.add('swap'); this.wheelT = e.timeStamp; } }, { passive: true });
     addEventListener('mousemove', e => { if (document.pointerLockElement === canvas) { this.lookX += e.movementX; this.lookY += e.movementY; } });
     // tactile
     canvas.addEventListener('pointerdown', e => {

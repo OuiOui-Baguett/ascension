@@ -2,10 +2,11 @@
 // Physique des combattants et règles des coups. Le même code fait bouger
 // son propre personnage dans la page (réactivité immédiate) et les bots sur le serveur.
 // ============================================================
-import { groundAt, pushOut, DROWN_Y } from './island';
+import { groundAt, pushOut, DROWN_Y, SURF } from './island';
+import { TWISTER, HOLE, entPos, type Ent } from './elements';
 
 export const MOVE = {
-  speed: 6.4, accel: 48, airAccel: 16, gravity: 25, jump: 9, airJump: 7.8,
+  speed: 6.6, accel: 48, airAccel: 16, iceAccel: 5, gravity: 25, jump: 9, airJump: 7.8,
   dash: 16, dashTime: .17, dashCd: 1.1, radius: .45, height: 1.75, eye: 1.55,
 };
 
@@ -14,11 +15,38 @@ export interface Body {
   ground: boolean; airJumps: number; dashT: number; dashCd: number;
   /** temps restant pendant lequel on vole sous l'effet d'un coup (contrôle réduit) */
   stun: number;
+  /** pris dans la glace / enraciné (immobile), ralenti */
+  root: number; slow: number;
 }
 export interface MoveInput { mx: number; mz: number; jump: boolean; dash: boolean }
 
 export const newBody = (x: number, y: number, z: number): Body =>
-  ({ x, y, z, vx: 0, vy: 0, vz: 0, ground: false, airJumps: 1, dashT: 0, dashCd: 0, stun: 0 });
+  ({ x, y, z, vx: 0, vy: 0, vz: 0, ground: false, airJumps: 1, dashT: 0, dashCd: 0, stun: 0, root: 0, slow: 0 });
+
+/** Forces des sorts persistants sur un corps (tornade, trou noir). */
+export function applyFields(b: Body, ents: Iterable<Ent>, now: number, dt: number) {
+  for (const e of ents) {
+    if (now < e.t0) continue;
+    const p = entPos(e, now);
+    if (e.k === 'tornado') {
+      const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || .01, R = TWISTER.radius * 1.5;
+      if (d > R || b.y > p.y + 9) continue;
+      const k = 1 - d / R;
+      // aspiré vers le cœur, soulevé et entraîné en rond
+      b.vx += (-dx / d * 10 - dz / d * 14 * k) * dt * 3 + (e.dx * TWISTER.speed - b.vx) * dt * 2;
+      b.vz += (-dz / d * 10 + dx / d * 14 * k) * dt * 3 + (e.dz * TWISTER.speed - b.vz) * dt * 2;
+      b.vy = Math.min(11, b.vy + 44 * k * dt);
+      b.stun = Math.max(b.stun, .25); b.ground = false;
+    } else if (e.k === 'hole') {
+      const dx = p.x - b.x, dy = p.y - (b.y + 1), dz = p.z - b.z, d = Math.hypot(dx, dy, dz);
+      if (d > HOLE.pull || d < .3) continue;
+      const a = HOLE.accel * (.35 + .65 * (1 - d / HOLE.pull));
+      b.vx += dx / d * a * dt; b.vy += dy / d * a * dt + 25 * .55 * dt; b.vz += dz / d * a * dt;
+      const sp = Math.hypot(b.vx, b.vz); if (sp > 13) { b.vx *= 13 / sp; b.vz *= 13 / sp; }
+      b.stun = Math.max(b.stun, .2); b.ground = false;
+    }
+  }
+}
 
 /** Avance un corps de dt secondes. Renvoie true s'il vient de tomber dans l'eau profonde. */
 export function stepBody(b: Body, inp: MoveInput, dt: number, speedMul = 1): boolean {
@@ -26,7 +54,10 @@ export function stepBody(b: Body, inp: MoveInput, dt: number, speedMul = 1): boo
   let jump = inp.jump, dash = inp.dash;
   for (let i = 0; i < n; i++) {
     b.dashCd = Math.max(0, b.dashCd - h); b.stun = Math.max(0, b.stun - h);
-    const ml = Math.hypot(inp.mx, inp.mz), mx = ml > 1 ? inp.mx / ml : inp.mx, mz = ml > 1 ? inp.mz / ml : inp.mz;
+    b.root = Math.max(0, b.root - h); b.slow = Math.max(0, b.slow - h);
+    const rooted = b.root > 0;
+    let ml = Math.hypot(inp.mx, inp.mz), mx = ml > 1 ? inp.mx / ml : inp.mx, mz = ml > 1 ? inp.mz / ml : inp.mz;
+    if (rooted) { mx = mz = ml = 0; jump = false; dash = false; }
     // esquive : petite ruée dans la direction voulue (ou devant soi)
     if (dash && b.dashCd <= 0 && b.stun < .15) {
       const l = Math.hypot(mx, mz) || 1;
@@ -34,12 +65,18 @@ export function stepBody(b: Body, inp: MoveInput, dt: number, speedMul = 1): boo
       b.dashT = MOVE.dashTime; b.dashCd = MOVE.dashCd; b.stun = 0;
     }
     dash = false;
+    const ice = b.ground && SURF.slip(b.x, b.z);
     if (b.dashT > 0) b.dashT -= h;
+    else if (rooted && b.ground) { const k = Math.exp(-h * 12); b.vx *= k; b.vz *= k; }
     else if (b.stun > 0) { const k = Math.exp(-h * .9); b.vx *= k; b.vz *= k; }          // on vole : presque pas de freinage
     else {
-      const a = (b.ground ? MOVE.accel : MOVE.airAccel) * h, tx = mx * MOVE.speed * speedMul, tz = mz * MOVE.speed * speedMul;
-      const dx = tx - b.vx, dz = tz - b.vz, dl = Math.hypot(dx, dz);
-      if (dl <= a) { b.vx = tx; b.vz = tz; } else { b.vx += dx / dl * a; b.vz += dz / dl * a; }
+      const sp = MOVE.speed * speedMul * (b.slow > 0 ? .5 : 1);
+      if (ice && ml < .1) { const k = Math.exp(-h * .3); b.vx *= k; b.vz *= k; }   // sur la glace on continue de glisser
+      else {
+        const a = (b.ground ? (ice ? MOVE.iceAccel : MOVE.accel) : MOVE.airAccel) * h, tx = mx * sp, tz = mz * sp;
+        const dx = tx - b.vx, dz = tz - b.vz, dl = Math.hypot(dx, dz);
+        if (dl <= a) { b.vx = tx; b.vz = tz; } else { b.vx += dx / dl * a; b.vz += dz / dl * a; }
+      }
     }
     if (jump) {
       if (b.ground) { b.vy = MOVE.jump; b.ground = false; }

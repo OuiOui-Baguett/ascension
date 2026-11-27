@@ -3,48 +3,54 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b5fa5" />
+  <meta name="theme-color" content="#14102a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Naufragés</title>
+  <title>Naufragés — duel de mages</title>
 </head>
 <body>
   <canvas id="c"></canvas>
 
   <div id="title" class="screen">
     <div class="brand">
-      <h1 class="logo">NAUFRAGÉS</h1>
-      <p class="tag">La baston sur l'île déserte</p>
+      <p class="pre">✦ duel de mages ✦</p>
+      <h1 class="logo">Naufragés</h1>
+      <p class="tag">Sept éléments. Une île. Éjecte les autres dans la mer.</p>
     </div>
-    <div class="card menu">
-      <label class="field"><span>Ton pseudo</span><input id="name" maxlength="14" placeholder="Ton prénom" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
-      <div class="classes"></div>
-      <button id="train" class="btn big yellow">S'entraîner contre des bots</button>
+    <div class="panel menu">
+      <label class="field"><span>Ton nom de mage</span><input id="name" maxlength="14" placeholder="Ton prénom" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
+      <div class="pick">
+        <h3>Choisis 2 éléments</h3>
+        <div class="elems"></div>
+        <div class="el-desc"></div>
+      </div>
+      <button id="train" class="btn gold big">S'entraîner contre des bots</button>
       <button id="create" class="btn big">Créer une partie entre potes</button>
       <div class="join"><input id="code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="join" class="btn">Rejoindre</button></div>
-      <div class="row opts"><button id="sens" class="link">Caméra : normale</button><button id="snd" class="link">Son : oui</button></div>
-      <div class="rules"><p><b>Le but :</b> éjecter les autres dans l'eau. Chaque coup reçu fait monter ta jauge <em>%</em> : plus elle est haute, plus tu voles loin. <b>3 vies</b>, le dernier sur l'île gagne.</p></div>
+      <div class="row opts"><button id="sens" class="link">Souris : normale</button><button id="snd" class="link">Son : oui</button></div>
     </div>
   </div>
 
   <div id="lobby" class="screen hidden">
-    <div class="card menu wide">
+    <div class="panel menu wide">
       <div class="col">
-      <div class="codebox"><span>Code de la partie</span><b id="l-code">····</b><small>Envoie-le à tes potes</small></div>
-      <ul id="l-players"></ul>
-      <div class="classes"></div>
-      <p class="cls-desc"></p>
-      </div><div class="col">
-      <div class="seg" id="l-mode"><button data-mode="ffa">Chacun pour soi</button><button data-mode="duo">Duos</button><button data-mode="coop">Potes contre bots</button></div>
-      <div class="row set"><span>Vies</span><div class="step"><button data-l="-1" class="btn sq">−</button><b id="l-lives">3</b><button data-l="1" class="btn sq">+</button></div></div>
-      <div class="row"><button id="addbot" class="btn">+ Bot</button><button id="rmbot" class="btn">− Bot</button><button id="leave" class="btn ghost">Quitter</button></div>
-      <button id="start" class="btn big yellow">Lancer la baston</button>
-      <p id="l-note" class="note"></p>
+        <div class="codebox"><span>Code de la partie</span><b id="l-code">····</b><small>Envoie-le à tes potes</small></div>
+        <ul id="l-players"></ul>
+        <div class="pick"><h3>Tes 2 éléments</h3><div class="elems"></div><div class="el-desc"></div></div>
+      </div>
+      <div class="col">
+        <div class="seg" id="l-mode"><button data-mode="ffa">Chacun pour soi</button><button data-mode="duo">Duos</button><button data-mode="coop">Potes contre bots</button></div>
+        <div class="row set"><span>Vies</span><div class="step"><button data-l="-1" class="btn sq">−</button><b id="l-lives">3</b><button data-l="1" class="btn sq">+</button></div></div>
+        <div class="row"><button id="addbot" class="btn">+ Bot</button><button id="rmbot" class="btn">− Bot</button><button id="leave" class="btn ghost">Quitter</button></div>
+        <button id="start" class="btn gold big">Lancer le duel</button>
+        <p id="l-note" class="note"></p>
+        <div class="keys"><b>Commandes</b><span><kbd>Z Q S D</kbd> bouger</span><span><kbd>Clic G</kbd> sort de base</span><span><kbd>Clic D</kbd> / <kbd>E</kbd> grand sort</span><span><kbd>1</kbd> <kbd>2</kbd> / molette / <kbd>F</kbd> changer d'élément</span><span><kbd>Espace</kbd> saut (double)</span><span><kbd>Maj</kbd> esquive</span></div>
       </div>
     </div>
   </div>
 
   <div id="hud" class="hidden">
+    <div id="burnfx"></div><div id="frostfx"></div><div id="hurt"></div>
+    <div id="spells"></div>
     <div id="cards"></div>
     <div id="feed"></div>
     <div id="arrows"></div>
@@ -53,31 +59,30 @@
     <div id="cross"><i></i><b></b></div>
     <div id="center"><b></b><span></span></div>
     <div id="mypct"><b>0 %</b><span></span></div>
-    <div id="hurt"></div>
     <div id="joy"><i></i></div>
     <div id="btns">
-      <button id="b-blast" class="pad"><span>Pouvoir</span><i class="cd"></i></button>
+      <button id="b-spell" class="pad"><span></span><i class="cd"></i></button>
+      <button id="b-swap" class="pad sm"><span>⇄</span></button>
       <button id="b-jump" class="pad sm"><span>Saut</span></button>
       <button id="b-dash" class="pad sm"><span>Esquive</span><i class="cd"></i></button>
-      <button id="b-punch" class="pad xl"><span>Frapper</span></button>
-      <button id="b-ult" class="pad sm"><span>Ultime</span><i class="cd"></i></button>
+      <button id="b-bolt" class="pad xl"><span></span></button>
     </div>
     <button id="quit" class="btn ghost small">Quitter</button>
-    <div id="lockhint" class="hidden">Clique pour viser à la souris · ZQSD bouger · clic gauche frapper · clic droit pouvoir · Espace sauter · Maj esquive</div>
+    <div id="lockhint" class="hidden">Clique pour viser à la souris</div>
   </div>
 
   <div id="end" class="screen hidden">
-    <div class="card menu">
+    <div class="panel menu">
       <h2 id="e-title">Victoire !</h2>
       <ol id="e-rank"></ol>
-      <button id="again" class="btn big yellow">Revanche</button>
+      <button id="again" class="btn gold big">Revanche</button>
       <button id="toLobby" class="btn">Retour au salon</button>
     </div>
   </div>
 
   <div id="rotate">Tourne ton téléphone pour jouer ↻</div>
   <div id="toast"></div>
-  <div id="loading">Chargement de l'île…</div>
+  <div id="loading"><b>Naufragés</b><span>L'île se réveille…</span></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

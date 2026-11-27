@@ -4,15 +4,36 @@ Jeu de baston en 3D à la première personne, sur une île déserte, de 2 à 8 j
 Three.js + Vite + TypeScript, serveur Node (WebSocket). Remplace Le Casse (et Ascension) : les anciennes versions
 restent dans l'historique Git.
 
-**État actuel : étape 2 — les classes et la grande île.** Deux classes jouables (sur six prévues) :
-**Brasier** (feu, distance, poids moyen — boules de feu, Pouvoir « Geyser » de lave là où on vise avec cercle d'alerte,
-Ultime « Météore » qui tombe du ciel) et **Colosse** (roche, corps à corps, lourd et plus lent — gros poings en combo,
-Pouvoir « Mur » de roche qui bloque et repousse, Ultime « Séisme » qui fait décoller ceux qui touchent terre).
-L'Ultime se charge en touchant les autres (et un peu avec le temps). Île presque deux fois plus grande : camp,
-colline, ruines du temple, palmeraie, docks et ponton, îlot du phare relié par un pont de corde. Ombres qui suivent
-le joueur, freinage de visée au tactile. Choix de la classe sur l'accueil et dans le salon (les bots alternent).
+**État actuel : étape 3 — duel de mages, les 7 éléments (version ordinateur d'abord).**
+Chaque joueur choisit **2 éléments sur 7** et bascule entre eux. Chaque élément a un sort de base (clic gauche, en
+rafale) et un grand sort (clic droit, temps de recharge), annoncé par un cercle de runes :
 
-**Étape 1 bis — l'arène améliorée.** Île agrandie d'un tiers (murets en ruine, caisses, rochers et
+| Élément | Sort de base | Grand sort |
+|---|---|---|
+| Feu | Boule de feu (brûle) | Souffle ardent : torrent de flammes qui enflamme l'herbe |
+| Givre | Éclat de glace (ralentit) | Gel : zone gelée, glace glissante, mer praticable, ennemis pris dans la glace |
+| Vent | Rafale (énorme recul) | Bourrasque : balaie tout, attise le feu ; vise le sol pour t'envoler |
+| Croissance | Graine (enracine) | Bosquet : un arbre jaillit et projette en l'air, l'herbe repousse, le feu s'éteint |
+| Explosion | Charge (souffle, casse les caisses) | Explosion : runes dans le ciel, puis tout saute, décor détruit |
+| Singularité | Orbe d'attraction (ramène vers toi) | Trou noir : aspire tout puis s'effondre |
+| Tornade | Tourbillon (soulève) | Tornade qui avance et emporte ; sur le feu, tornade de feu |
+
+**L'île vit** : une grille d'un mètre suit chaque case (herbe, sable, eau) et son état (en feu, brûlée, gelée,
+luxuriante). Le feu se propage tout seul dans l'herbe (plus vite sous le vent), le givre gèle le sol et la mer (on
+marche dessus, puis la glace fond), la croissance fait repousser et éteint le feu. Cabane, caisses, murets,
+colonnes et coffre volent en éclats et sont reconstruits à chaque manche. Combos : tornade + feu = tornade de feu,
+vent + feu = incendie, givre sur le feu = extinction, gel sous ses pieds quand on est éjecté = on retombe sur la glace.
+
+Nouveau rendu : ciel nuageux, mer turquoise avec écume et reflets, herbe dense en brins qui ondule, se couche sous les
+pas, brûle, gèle et repousse, fleurs, flammes et fumée qui courent dans les prés, mages à capuche aux yeux de la couleur
+de l'élément, bâton à cristal flottant à la première personne, police Cinzel. Les bots jouent leurs deux éléments
+(et gèlent la mer ou s'envolent au vent pour revenir sur l'île).
+
+Limites connues : pensé pour l'ordinateur (le téléphone marche mais n'est pas optimisé : qualité basse, boutons
+simples) ; herbe moins dense que dans un moteur de jeu ; débris simples (pas de vraie physique) ; pas encore testé
+à plusieurs en vrai.
+
+**Étape 2 — les classes et la grande île** (remplacée par les éléments). **Étape 1 bis — l'arène améliorée.** Île agrandie d'un tiers (murets en ruine, caisses, rochers et
 palmiers en plus), colline retexturée (herbe au sommet, roche sur les flancs), modes de jeu **Chacun pour soi**,
 **Duos** (les potes ensemble, pas de coups entre coéquipiers) et **Potes contre bots**, flèche verte au-dessus des
 coéquipiers, caméra qui suit son coéquipier quand on est à l'eau. Téléphone : boutons en arc autour du pouce
@@ -31,10 +52,11 @@ s'entraîner seul, reconnexion.
 
 ## Commandes
 
-- Téléphone (à l'horizontale) : pouce gauche n'importe où à gauche = joystick, glisser à droite = regarder,
-  boutons Frapper / Pouvoir / Saut / Esquive.
-- Ordinateur : clic dans le jeu pour viser à la souris, ZQSD ou WASD pour bouger, clic gauche = frapper,
-  clic droit ou E = pouvoir, Espace = sauter (2 fois en l'air), Maj = esquive.
+- Ordinateur : clic dans le jeu pour viser à la souris, ZQSD ou WASD pour bouger, clic gauche = sort de base (rester
+  appuyé), clic droit ou E = grand sort, 1 / 2, molette ou F = changer d'élément, Espace = sauter (2 fois),
+  Maj = esquive.
+- Téléphone (à l'horizontale) : pouce gauche = joystick, glisser à droite = regarder, boutons sort / grand sort /
+  changer / saut / esquive.
 
 ## Jouer en ligne avec des amis (hébergement gratuit sur Render)
 
@@ -57,9 +79,10 @@ Paramètres d'URL : `?local` (serveur dans la page), `?quality=high|medium|low`,
 ## Structure
 
 - `shared/island.ts` — l'île : relief, obstacles, points d'apparition (commun au serveur et à la page)
-- `shared/fight.ts` — physique des combattants · `shared/classes.ts` — les classes et leurs coups
-- `shared/core.ts` — serveur de jeu : salons, manches, coups, éjections, bots
+- `shared/fight.ts` — physique des mages (glace, enracinement, forces des tornades et trous noirs)
+- `shared/elements.ts` — les 7 éléments et leurs réglages · `shared/grid.ts` — l'île vivante (feu, glace, herbe)
+- `shared/core.ts` — serveur de jeu : salons, manches, sorts, propagation, décor détruit, bots
 - `shared/protocol.ts` — messages
 - `server/` — serveur Node (site + WebSocket `/ws`)
-- `src/world.ts` — l'île à l'écran (ciel, mer, décor) · `src/fx.ts` — effets des sorts
-- `src/avatars.ts` — combattants provisoires et gants à la 1re personne · `src/main.ts` — menus, combat, HUD
+- `src/world.ts` — l'île à l'écran (ciel, mer qui gèle, herbe, feu, débris) · `src/fx.ts` — runes et effets des sorts
+- `src/particles.ts` — particules · `src/avatars.ts` — mages et bâton à la 1re personne · `src/main.ts` — menus, combat, HUD

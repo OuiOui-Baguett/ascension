@@ -56,8 +56,22 @@ export function nearestLand(x: number, z: number) {
 
 /** Obstacles : cylindres (palmiers, rochers, colonnes) et boîtes (cabane, caisses, ponton, pont). top = hauteur absolue. */
 export type Solid =
-  | { k: 'c'; x: number; z: number; r: number; base: number; top: number; tag: string }
-  | { k: 'b'; x0: number; z0: number; x1: number; z1: number; base: number; top: number; tag: string };
+  | { k: 'c'; x: number; z: number; r: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean }
+  | { k: 'b'; x0: number; z0: number; x1: number; z1: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean };
+/** Ce qui peut voler en éclats (Explosion, tornade). */
+export const BREAKABLE = new Set(['cabane', 'caisse', 'caisse2', 'muret', 'colonne', 'coffre']);
+/** L'herbe pousse ici (le reste est du sable) : sert à la fois au dessin et au feu. */
+export function isGrassy(x: number, z: number) {
+  const di = Math.hypot(x - ISLET.x, z - ISLET.z) / isletR(Math.atan2(z - ISLET.z, x - ISLET.x));
+  if (di < .5) return true;
+  const d = Math.hypot(x, z) / shoreR(Math.atan2(z, x));
+  if (d > .9) return false;
+  if (d < .64 + Math.sin(x * .33 + 1) * Math.cos(z * .3) * .08) return true;
+  return Math.hypot(x - HILL.x, z - HILL.z) < 6.5 && terrainH(x, z) > 1.6;
+}
+/** Branchements vers l'état vivant de l'île (mer gelée, sol glissant), fournis par la grille. */
+export const SURF = { ice: (_x: number, _z: number) => false, slip: (_x: number, _z: number) => false };
+export const ICE_Y = .1;
 
 const cyl = (x: number, z: number, r: number, h: number, tag: string): Solid => {
   const g = terrainH(x, z); return { k: 'c', x, z, r, base: g - 1, top: g + h, tag };
@@ -109,13 +123,14 @@ export const SOLIDS: Solid[] = [
   // palmiers
   ...PALMS.map(([x, z]) => cyl(x, z, .3, 6, 'palmier')),
 ];
+for (const s of SOLIDS) if (BREAKABLE.has(s.tag)) s.brk = true;
 { // le ponton qui avance au-dessus de l'eau, plein sud
   const mid = (PIER.r0 + PIER.r1) / 2, len = PIER.r1 - PIER.r0;
   SOLIDS.push({ k: 'b', x0: -PIER.w / 2, x1: PIER.w / 2, z0: -mid - len / 2, z1: -mid + len / 2, base: -3, top: PIER.top, tag: 'ponton' });
   SOLIDS.push({ k: 'b', x0: BRIDGE.x - BRIDGE.w / 2, x1: BRIDGE.x + BRIDGE.w / 2, z0: BRIDGE.z0, z1: BRIDGE.z1, base: -3, top: BRIDGE.top, tag: 'pont' });
 }
 
-/** Obstacles temporaires (murs de roche du Colosse) : ajoutés et retirés pendant la manche. */
+/** Obstacles temporaires (arbres du Bosquet) : ajoutés et retirés pendant la manche. */
 export const DYN: Solid[] = [];
 
 /** Points d'apparition (cercle autour du centre), décalés s'ils tombent dans un obstacle. */
@@ -134,8 +149,9 @@ const inside = (s: Solid, x: number, z: number) => s.k === 'c' ? (x - s.x) ** 2 
 /** Hauteur du sol sous (x, z) pour quelqu'un dont les pieds sont à y (on monte une marche de `step`). */
 export function groundAt(x: number, z: number, y: number, step = 0.45) {
   let g = terrainH(x, z);
+  if (g < ICE_Y && y > ICE_Y - .6 && SURF.ice(x, z)) g = ICE_Y;     // la mer gelée porte
   for (const L of [SOLIDS, DYN]) for (const s of L) {
-    if (s.top > y + step || s.top <= g) continue;
+    if (s.gone || s.top > y + step || s.top <= g) continue;
     if (inside(s, x, z)) g = s.top;
   }
   return g;
@@ -145,7 +161,7 @@ export function groundAt(x: number, z: number, y: number, step = 0.45) {
 export function pushOut(p: { x: number; z: number }, y: number, r: number, h: number, step = 0.45) {
   let hit = false;
   for (const L of [SOLIDS, DYN]) for (const s of L) {
-    if (s.top <= y + step || s.base >= y + h) continue;
+    if (s.gone || s.top <= y + step || s.base >= y + h) continue;
     if (s.k === 'c') {
       const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + r;
       if (d < m && d > 1e-4) { p.x = s.x + dx / d * m; p.z = s.z + dz / d * m; hit = true; }
@@ -161,7 +177,7 @@ export function pushOut(p: { x: number; z: number }, y: number, r: number, h: nu
 /** Un point est-il dans le relief ou un obstacle ? */
 export function solidAt(x: number, y: number, z: number) {
   if (y < terrainH(x, z)) return true;
-  for (const L of [SOLIDS, DYN]) for (const s of L) if (y <= s.top && y >= s.base && inside(s, x, z)) return true;
+  for (const L of [SOLIDS, DYN]) for (const s of L) if (!s.gone && y <= s.top && y >= s.base && inside(s, x, z)) return true;
   return false;
 }
 /** Un segment touche-t-il un obstacle ou le relief ? (projectiles, lignes de tir des bots) */

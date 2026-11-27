@@ -16,7 +16,7 @@ export class Engine {
   private acc = 0; private frames = 0; private warm = 0; private good = 0;
   onShadows: (on: boolean) => void = () => {};
   constructor(canvas: HTMLCanvasElement, public scene: THREE.Scene, public camera: THREE.PerspectiveCamera) {
-    this.quality = qp === 'low' || qp === 'medium' || qp === 'high' ? qp : TOUCH ? 'medium' : 'high';
+    this.quality = qp === 'low' || qp === 'medium' || qp === 'high' ? qp : TOUCH ? 'low' : 'high';
     const dpr = devicePixelRatio || 1;
     this.maxRatio = Math.min(dpr, this.quality === 'low' ? 1.5 : 2);
     this.minRatio = Math.min(this.maxRatio, TOUCH ? 1.3 : 1);
@@ -30,7 +30,7 @@ export class Engine {
     this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
     this.composer.addPass(new RenderPass(scene, camera));
     // seul ce qui dépasse 1 (sorts, flammes, éclats) s'illumine : le décor reste net et coloré
-    const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: .95, luminanceSmoothing: .25, intensity: 1.6, radius: .7, resolutionScale: TOUCH ? .5 : 1 } as any);
+    const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: .3, intensity: 1.05, radius: .65, resolutionScale: TOUCH ? .5 : 1 } as any);
     this.composer.addPass(new EffectPass(camera, bloom, new HueSaturationEffect({ saturation: .12 }), new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }),
       new VignetteEffect({ darkness: .38, offset: .3 }), new SMAAEffect({ preset: TOUCH ? SMAAPreset.LOW : SMAAPreset.HIGH })));
     this.resize();

@@ -39,7 +39,7 @@ function tone(dur: number, type: OscillatorType, f0: number, f1: number, vol: nu
   o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + .05);
 }
 
-export const sfx = {
+const base = {
   swing: () => noise(.12, 'bandpass', 900, 2400, .18, 1.2),
   punch: (big: boolean, near = 1) => { tone(big ? .25 : .14, 'sine', big ? 150 : 190, 45, .7 * near); noise(.1, 'lowpass', 2500, 300, .45 * near); if (big) noise(.35, 'bandpass', 3000, 600, .25 * near, 2); },
   cast: () => { tone(.28, 'sawtooth', 220, 880, .08); tone(.3, 'sine', 440, 1600, .12); noise(.25, 'highpass', 2000, 6000, .06); },
@@ -54,6 +54,49 @@ export const sfx = {
   fire: () => { noise(.18, 'bandpass', 1800, 500, .16, 1.4); tone(.12, 'sawtooth', 300, 140, .05); },
   pop: (near = 1) => { noise(.2, 'lowpass', 2200, 300, .3 * near); tone(.15, 'sine', 160, 60, .25 * near); },
   geyser: (near = 1) => { noise(.9, 'bandpass', 400, 1600, .5 * near, .8); tone(.6, 'sawtooth', 70, 140, .12 * near); },
-  incoming: () => { tone(1.2, 'sine', 1400, 300, .1); noise(1.2, 'bandpass', 3000, 600, .08, 3); },
+  incoming: (n = 1) => { tone(1.2, 'sine', 1400, 300, .1 * n); noise(1.2, 'bandpass', 3000, 600, .08 * n, 3); },
   rumble: (near = 1) => { noise(.6, 'lowpass', 500, 80, .6 * near); tone(.5, 'sine', 60, 35, .4 * near); },
+};
+
+// ---------- sons des éléments ----------
+import type { ElemId } from '../shared/elements';
+const BOLT: Record<ElemId, (n: number) => void> = {
+  feu: n => { noise(.22, 'bandpass', 1600, 400, .2 * n, 1.2); tone(.14, 'sawtooth', 260, 110, .05 * n); },
+  givre: n => { tone(.16, 'triangle', 2400, 1200, .07 * n); noise(.12, 'highpass', 5000, 3000, .1 * n); },
+  vent: n => noise(.3, 'bandpass', 500, 2200, .22 * n, .8),
+  croissance: n => { tone(.15, 'sine', 500, 900, .1 * n); noise(.1, 'bandpass', 2500, 1500, .06 * n, 2); },
+  explosion: n => { tone(.2, 'square', 140, 70, .07 * n); noise(.18, 'lowpass', 1800, 300, .15 * n); },
+  singularite: n => { tone(.3, 'sine', 700, 120, .12 * n); tone(.3, 'sawtooth', 90, 60, .04 * n); },
+  tornade: n => noise(.35, 'bandpass', 300, 1400, .2 * n, 3),
+};
+const SPELL: Record<ElemId, (n: number) => void> = {
+  feu: n => { noise(1.3, 'bandpass', 900, 300, .45 * n, .7); noise(1.2, 'lowpass', 600, 200, .3 * n); },
+  givre: n => { tone(.5, 'triangle', 1800, 600, .1 * n); tone(.5, 'sine', 2600, 900, .06 * n, .05); },
+  vent: n => { noise(.6, 'bandpass', 300, 1800, .4 * n, .6); },
+  croissance: n => { tone(.4, 'sine', 300, 700, .14 * n); tone(.4, 'triangle', 450, 1050, .08 * n, .06); },
+  explosion: n => { tone(1.2, 'sawtooth', 110, 440, .06 * n); tone(1.2, 'sine', 220, 880, .08 * n); },
+  singularite: n => { tone(.6, 'sine', 900, 80, .2 * n); noise(.6, 'lowpass', 900, 100, .25 * n); },
+  tornade: n => { noise(1.2, 'bandpass', 200, 900, .35 * n, 2); },
+};
+const IMPACT: Record<ElemId, (n: number) => void> = {
+  feu: n => { noise(.3, 'lowpass', 2400, 300, .35 * n); tone(.18, 'sine', 140, 50, .25 * n); },
+  givre: n => { noise(.25, 'highpass', 6000, 2500, .25 * n); tone(.12, 'triangle', 3000, 1800, .08 * n); },
+  vent: n => noise(.25, 'bandpass', 1500, 400, .2 * n),
+  croissance: n => { noise(.2, 'bandpass', 900, 300, .2 * n, 2); tone(.1, 'sine', 300, 200, .1 * n); },
+  explosion: n => { tone(.45, 'sine', 120, 35, .6 * n); noise(.5, 'lowpass', 3000, 150, .5 * n); },
+  singularite: n => { tone(.25, 'sine', 200, 600, .15 * n); },
+  tornade: n => noise(.3, 'bandpass', 600, 200, .25 * n, 2),
+};
+export const sfx = { ...base,
+  bolt: (e: ElemId, n = 1) => BOLT[e](n), spell: (e: ElemId, n = 1) => SPELL[e](n), impact: (e: ElemId, n = 1) => IMPACT[e](n),
+  freeze: (n = 1) => { noise(.6, 'highpass', 7000, 2000, .3 * n); tone(.4, 'triangle', 2200, 900, .08 * n); },
+  gust: (n = 1) => noise(.8, 'bandpass', 250, 1500, .45 * n, .5),
+  grove: (n = 1) => { noise(.5, 'lowpass', 900, 120, .45 * n); tone(.3, 'sine', 90, 50, .3 * n); noise(.4, 'bandpass', 3000, 1200, .12 * n, 2, .1); },
+  crush: (n = 1) => { tone(.9, 'sine', 70, 30, .8 * n); noise(.9, 'lowpass', 2200, 80, .6 * n); },
+  crumble: (n = 1) => { noise(.6, 'lowpass', 1400, 120, .5 * n); for (let i = 0; i < 4; i++) noise(.08, 'bandpass', 1800, 900, .2 * n, 2, i * .07); },
+  ignite: (n = 1) => { noise(.8, 'bandpass', 600, 2000, .35 * n, .8); tone(.6, 'sawtooth', 80, 160, .1 * n); },
+  swap: () => { tone(.12, 'sine', 660, 990, .08); tone(.12, 'triangle', 990, 1320, .05, .04); },
+  select: () => tone(.1, 'triangle', 880, 1320, .08),
+  denied: () => tone(.12, 'square', 200, 160, .05),
+  hitmark: (big = false) => tone(big ? .12 : .06, 'triangle', big ? 1500 : 2200, big ? 900 : 2000, .07),
 };
