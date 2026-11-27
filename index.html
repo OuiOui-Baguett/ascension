@@ -26,7 +26,7 @@
       <button id="train" class="btn gold big">S'entraîner contre des bots</button>
       <button id="create" class="btn big">Créer une partie entre potes</button>
       <div class="join"><input id="code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="join" class="btn">Rejoindre</button></div>
-      <div class="row opts"><button id="sens" class="link">Souris : normale</button><button id="snd" class="link">Son : oui</button></div>
+      <div class="row opts"><button id="open-set" class="link">Réglages et touches</button><button id="snd" class="link">Son : oui</button></div>
     </div>
   </div>
 
@@ -43,7 +43,7 @@
         <div class="row"><button id="addbot" class="btn">+ Bot</button><button id="rmbot" class="btn">− Bot</button><button id="leave" class="btn ghost">Quitter</button></div>
         <button id="start" class="btn gold big">Lancer le duel</button>
         <p id="l-note" class="note"></p>
-        <div class="keys"><b>Commandes</b><span><kbd>Z Q S D</kbd> bouger</span><span><kbd>Clic G</kbd> sort de base</span><span><kbd>Clic D</kbd> / <kbd>E</kbd> grand sort</span><span><kbd>1</kbd> <kbd>2</kbd> / molette / <kbd>F</kbd> changer d'élément</span><span><kbd>Espace</kbd> saut (double)</span><span><kbd>Maj</kbd> esquive</span></div>
+        <div class="keys" id="l-keys"></div>
       </div>
     </div>
   </div>
@@ -68,7 +68,7 @@
       <button id="b-bolt" class="pad xl"><span></span></button>
     </div>
     <button id="quit" class="btn ghost small">Quitter</button>
-    <div id="lockhint" class="hidden">Clique pour viser à la souris</div>
+    <div id="pause" class="hidden"><b>Pause</b><span>Clique dans le jeu pour reprendre</span><div class="row"><button id="p-resume" class="btn gold">Reprendre</button><button id="p-set" class="btn">Réglages</button><button id="p-quit" class="btn ghost">Quitter</button></div></div>
   </div>
 
   <div id="end" class="screen hidden">
@@ -80,6 +80,7 @@
     </div>
   </div>
 
+  <div id="settings" class="screen hidden"></div>
   <div id="rotate">Tourne ton téléphone pour jouer ↻</div>
   <div id="toast"></div>
   <div id="loading"><b>Naufragés</b><span>L'île se réveille…</span></div>

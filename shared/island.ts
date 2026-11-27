@@ -34,6 +34,7 @@ export function mainH(x: number, z: number) {
   const r = Math.hypot(x, z), R = shoreR(Math.atan2(z, x)), d = r / R;
   let h = beach(r, R);
   h += 0.45 * ss(0.62, 0.15, d) * (1 + 0.4 * Math.sin(x * .45) * Math.cos(z * .4));  // dune herbeuse au centre
+  h += ss(0.7, 0.35, d) * (0.32 * Math.sin(x * .19 + 1.3) * Math.cos(z * .23 - .4) + 0.16 * Math.sin(x * .41 - z * .37));  // prés vallonnés
   h += HILL.h * ss(7.5, 2.4, Math.hypot(x - HILL.x, z - HILL.z));                  // colline
   return h;
 }
@@ -56,10 +57,10 @@ export function nearestLand(x: number, z: number) {
 
 /** Obstacles : cylindres (palmiers, rochers, colonnes) et boîtes (cabane, caisses, ponton, pont). top = hauteur absolue. */
 export type Solid =
-  | { k: 'c'; x: number; z: number; r: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean }
-  | { k: 'b'; x0: number; z0: number; x1: number; z1: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean };
+  | { k: 'c'; x: number; z: number; r: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean; grp?: string; rot?: number }
+  | { k: 'b'; x0: number; z0: number; x1: number; z1: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean; grp?: string; rot?: number };
 /** Ce qui peut voler en éclats (Explosion, tornade). */
-export const BREAKABLE = new Set(['cabane', 'caisse', 'caisse2', 'muret', 'colonne', 'coffre']);
+export const BREAKABLE = new Set(['cabane', 'maison', 'cabanon', 'caisse', 'caisse2', 'muret', 'colonne', 'arche', 'coffre', 'tonneau', 'barriere', 'etal', 'tour', 'moulin', 'arbre', 'sapin', 'tente', 'puits', 'epave']);
 /** L'herbe pousse ici (le reste est du sable) : sert à la fois au dessin et au feu. */
 export function isGrassy(x: number, z: number) {
   const di = Math.hypot(x - ISLET.x, z - ISLET.z) / isletR(Math.atan2(z - ISLET.z, x - ISLET.x));
@@ -97,6 +98,15 @@ export const PIER = { a: PIER_A, r0: pierR - 2.5, r1: pierR + 8, w: 2.4, top: 0.
 export const BRIDGE = { x: 0, z0: shoreR(Math.PI / 2) - 2.5, z1: ISLET.z - isletR(-Math.PI / 2) + 2.2, w: 2.2, top: .9 };
 export const LIGHTHOUSE = { x: ISLET.x + 1.5, z: ISLET.z + 2.5, r: 1.8, h: 10 };
 export const CABIN = { x: -11.4, z: 8 };
+/** Le moulin, au sommet de la colline. */
+export const MILL = { x: HILL.x, z: HILL.z };
+/** Grands arbres feuillus et sapins : [x, z, graine]. */
+export const TREES: [number, number, number][] = [
+  [-3.5, -11, 1], [4.5, -18, 2], [-14.5, -4.5, 3], [10, 5.5, 4], [2.5, 11, 5], [-9, -7.5, 6], [14.5, 1, 7], [-20, 9.5, 8],
+  [-6.5, 19.5, 9], [8.5, 17.5, 10], [-13, 18.5, 11], [17.5, -16.5, 12], [-9, -19.5, 13], [-24, 1.5, 14], [21, 13, 15], [-1, 21.5, 16],
+  [ISLET.x + 4.8, ISLET.z + 4.6, 17], [ISLET.x - 3.8, ISLET.z + 5.2, 18],
+];
+export const PINES: [number, number, number][] = [[7.2, -14.8, 1], [16, -12.6, 2], [16.3, -7.2, 3], [6.6, -6.4, 4], [12.5, -15.8, 5], [9.6, -16.2, 6], [17.8, -10, 7]];
 
 export const SOLIDS: Solid[] = [
   // le camp : cabane (toit plat praticable) et caisses pour y grimper
@@ -112,18 +122,39 @@ export const SOLIDS: Solid[] = [
   box(17.5, 3.4, .7, 3.6, 1.25, 'muret'), box(21.5, -1.2, 3.6, .7, 1.25, 'muret'), box(22.8, 6.2, 2.6, .7, 1.05, 'muret'),
   cyl(19.4, -3.4, .55, 3.2, 'colonne'), cyl(24.2, 1.8, .55, 3.2, 'colonne'), cyl(19.6, 8.4, .55, 1.3, 'colonne'), cyl(24.6, -3.6, .55, .9, 'colonne'),
   // murets épars
-  box(-7.6, -14.4, 3.4, .7, 1.25, 'muret'), box(-23.4, -3.4, .7, 2.6, 1.05, 'muret'), box(4, 13.5, 3, .7, 1.1, 'muret'),
+  box(-7.6, -14.4, 3.4, .7, 1.25, 'muret'), box(-20.8, -2.8, .7, 2.6, 1.05, 'muret'), box(4, 13.5, 3, .7, 1.1, 'muret'),
+  // le village : seconde maison, cabanon, étal du marché, puits, tonneaux, barrières
+  box(-18.6, 15.2, 3.2, 2.8, 2.3, 'maison'),
+  box(-5.4, 14.6, 2.2, 1.9, 1.9, 'cabanon'),
+  box(-6.3, 10.8, 2.4, 1.1, 1.05, 'etal'),
+  cyl(-15.6, 3.2, .85, .9, 'puits'),
+  cyl(-9.3, 12.1, .4, .95, 'tonneau'), cyl(-8.5, 12.6, .4, .95, 'tonneau'), cyl(-13.6, 11.1, .4, .95, 'tonneau'), cyl(-17.4, 12.3, .4, .95, 'tonneau'),
+  box(-15.6, 17.6, 3, .18, .85, 'barriere'), box(-10.4, 17.6, 3, .18, .85, 'barriere'), box(-21.7, 11.4, .18, 3, .85, 'barriere'),
+  // les arches de pierre, au bord des ruines
+  cyl(18.2, 9.6, .5, 3.4, 'arche'), cyl(20.8, 10.6, .5, 3.4, 'arche'),
+  cyl(19.6, -6.4, .5, 3.4, 'arche'), cyl(21.9, -7.6, .5, 3.4, 'arche'),
+  // la tour de guet, au sud-ouest ; le camp de la palmeraie ; l'épave échouée
+  cyl(-14.2, -19.6, 1.7, 6.6, 'tour'),
+  box(-21.5, -8.6, 2.6, 2.2, 1.7, 'tente'),
+  box(Math.cos(-2.5) * shoreR(-2.5) * .84, Math.sin(-2.5) * shoreR(-2.5) * .84, 4.2, 1.8, 1.5, 'epave'),
+  box(5.6, -26.1, 1, 1, .95, 'caisse'), cyl(-2.8, -26.2, .4, .95, 'tonneau'), cyl(4.4, -24.4, .4, .95, 'tonneau'),
+  // le moulin
+  cyl(MILL.x, MILL.z, 1.5, 6.2, 'moulin'),
   // rochers
-  cyl(15.6, 12.2, 1.6, 1.25, 'rocher'), cyl(-17.9, -13.3, 1.3, 1, 'rocher'), cyl(3, 21.3, 1.1, .8, 'rocher'),
+  cyl(15.6, 12.2, 1.6, 1.25, 'rocher'), cyl(-11, -16.8, 1.3, 1, 'rocher'), cyl(3, 21.3, 1.1, .8, 'rocher'),
   cyl(8, -3.4, .9, .65, 'rocher'), cyl(-9.5, 20.1, 1.4, 1.05, 'rocher'), cyl(24, -14.8, 1.2, .9, 'rocher'),
   cyl(-26.3, 10.5, 1.2, .9, 'rocher'), cyl(9.6, -21.5, 1.5, 1.1, 'rocher'), cyl(-4, 7.5, .8, .55, 'rocher'),
   // îlot : phare et coffre
   cyl(LIGHTHOUSE.x, LIGHTHOUSE.z, LIGHTHOUSE.r, LIGHTHOUSE.h, 'phare'),
   box(ISLET.x - 3, ISLET.z - 3.5, 1.2, .8, .8, 'coffre'),
-  // palmiers
+  // palmiers, arbres, sapins
   ...PALMS.map(([x, z]) => cyl(x, z, .3, 6, 'palmier')),
+  ...TREES.map(([x, z]) => cyl(x, z, .42, 6.5, 'arbre')),
+  ...PINES.map(([x, z]) => cyl(x, z, .32, 7, 'sapin')),
 ];
 for (const s of SOLIDS) if (BREAKABLE.has(s.tag)) s.brk = true;
+// les deux piliers d'une arche tombent ensemble
+SOLIDS.filter(s => s.tag === 'arche').forEach((s, i) => { s.grp = 'arche' + (i >> 1); });
 { // le ponton qui avance au-dessus de l'eau, plein sud
   const mid = (PIER.r0 + PIER.r1) / 2, len = PIER.r1 - PIER.r0;
   SOLIDS.push({ k: 'b', x0: -PIER.w / 2, x1: PIER.w / 2, z0: -mid - len / 2, z1: -mid + len / 2, base: -3, top: PIER.top, tag: 'ponton' });
@@ -132,6 +163,20 @@ for (const s of SOLIDS) if (BREAKABLE.has(s.tag)) s.brk = true;
 
 /** Obstacles temporaires (arbres du Bosquet) : ajoutés et retirés pendant la manche. */
 export const DYN: Solid[] = [];
+
+// Index spatial : chaque case de 4 m connaît les obstacles qui la touchent (le serveur teste des milliers de points par seconde).
+const CELL = 4, IX0 = -44, IZ0 = -44, IW = 22, IH = 28;
+const BUCKETS: Solid[][] = Array.from({ length: IW * IH }, () => []);
+for (const s of SOLIDS) {
+  const [x0, x1, z0, z1] = s.k === 'c' ? [s.x - s.r, s.x + s.r, s.z - s.r, s.z + s.r] : [s.x0, s.x1, s.z0, s.z1];
+  for (let j = Math.max(0, Math.floor((z0 - 1 - IZ0) / CELL)); j <= Math.min(IH - 1, Math.floor((z1 + 1 - IZ0) / CELL)); j++)
+    for (let i = Math.max(0, Math.floor((x0 - 1 - IX0) / CELL)); i <= Math.min(IW - 1, Math.floor((x1 + 1 - IX0) / CELL)); i++) BUCKETS[j * IW + i].push(s);
+}
+const NONE: Solid[] = [];
+function near(x: number, z: number) {
+  const i = Math.floor((x - IX0) / CELL), j = Math.floor((z - IZ0) / CELL);
+  return i < 0 || j < 0 || i >= IW || j >= IH ? NONE : BUCKETS[j * IW + i];
+}
 
 /** Points d'apparition (cercle autour du centre), décalés s'ils tombent dans un obstacle. */
 export const SPAWNS = Array.from({ length: 8 }, (_, i) => {
@@ -150,7 +195,7 @@ const inside = (s: Solid, x: number, z: number) => s.k === 'c' ? (x - s.x) ** 2 
 export function groundAt(x: number, z: number, y: number, step = 0.45) {
   let g = terrainH(x, z);
   if (g < ICE_Y && y > ICE_Y - .6 && SURF.ice(x, z)) g = ICE_Y;     // la mer gelée porte
-  for (const L of [SOLIDS, DYN]) for (const s of L) {
+  for (const L of [near(x, z), DYN]) for (const s of L) {
     if (s.gone || s.top > y + step || s.top <= g) continue;
     if (inside(s, x, z)) g = s.top;
   }
@@ -160,7 +205,7 @@ export function groundAt(x: number, z: number, y: number, step = 0.45) {
 /** Repousse un corps (rayon r, pieds y, taille h) hors des obstacles plus hauts qu'une marche. */
 export function pushOut(p: { x: number; z: number }, y: number, r: number, h: number, step = 0.45) {
   let hit = false;
-  for (const L of [SOLIDS, DYN]) for (const s of L) {
+  for (const L of [near(p.x, p.z), DYN]) for (const s of L) {
     if (s.gone || s.top <= y + step || s.base >= y + h) continue;
     if (s.k === 'c') {
       const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + r;
@@ -177,7 +222,7 @@ export function pushOut(p: { x: number; z: number }, y: number, r: number, h: nu
 /** Un point est-il dans le relief ou un obstacle ? */
 export function solidAt(x: number, y: number, z: number) {
   if (y < terrainH(x, z)) return true;
-  for (const L of [SOLIDS, DYN]) for (const s of L) if (!s.gone && y <= s.top && y >= s.base && inside(s, x, z)) return true;
+  for (const L of [near(x, z), DYN]) for (const s of L) if (!s.gone && y <= s.top && y >= s.base && inside(s, x, z)) return true;
   return false;
 }
 /** Un segment touche-t-il un obstacle ou le relief ? (projectiles, lignes de tir des bots) */

@@ -11,7 +11,7 @@ export const TOUCH = matchMedia('(pointer: coarse)').matches;
 const qp = new URLSearchParams(location.search).get('quality');
 
 export class Engine {
-  renderer: THREE.WebGLRenderer; composer!: EffectComposer; quality: Quality;
+  renderer: THREE.WebGLRenderer; composer!: EffectComposer; quality: Quality; ao: any = null;
   ratio: number; private maxRatio: number; private minRatio: number;
   private acc = 0; private frames = 0; private warm = 0; private good = 0;
   onShadows: (on: boolean) => void = () => {};
@@ -29,6 +29,7 @@ export class Engine {
     this.renderer.setPixelRatio(this.ratio);
     this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
     this.composer.addPass(new RenderPass(scene, camera));
+
     // seul ce qui dépasse 1 (sorts, flammes, éclats) s'illumine : le décor reste net et coloré
     const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: .3, intensity: 1.05, radius: .65, resolutionScale: TOUCH ? .5 : 1 } as any);
     this.composer.addPass(new EffectPass(camera, bloom, new HueSaturationEffect({ saturation: .12 }), new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }),
@@ -50,7 +51,8 @@ export class Engine {
     this.acc += dt; this.frames++;
     if (this.acc < 1) return;
     const fps = this.frames / this.acc; this.acc = 0; this.frames = 0;
-    if (fps < 50 && this.ratio > this.minRatio) { this.ratio = Math.max(this.minRatio, this.ratio - .15); this.good = 0; this.resize(); }
+    if (fps < 45 && this.ao?.enabled) { this.ao.enabled = false; this.good = 0; }
+    else if (fps < 50 && this.ratio > this.minRatio) { this.ratio = Math.max(this.minRatio, this.ratio - .15); this.good = 0; this.resize(); }
     else if (fps < 40 && this.renderer.shadowMap.enabled) { this.renderer.shadowMap.enabled = false; this.onShadows(false); }
     else if (fps > 58) { if (++this.good >= 4 && this.ratio < this.maxRatio) { this.ratio = Math.min(this.maxRatio, this.ratio + .1); this.good = 0; this.resize(); } }
     else this.good = 0;

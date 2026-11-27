@@ -151,7 +151,21 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border-radius: 
 #b-spell { right: 122px; bottom: 26px; } #b-swap { right: 128px; bottom: 112px; } #b-jump { right: 30px; bottom: 132px; } #b-dash { right: 200px; bottom: 120px; }
 .pad .cd { position: absolute; inset: 0; z-index: 1; background: conic-gradient(rgba(0,0,0,.65) var(--p, 0%), transparent 0); }
 #quit { right: calc(12px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); pointer-events: auto; }
-#lockhint { left: 50%; top: 60%; transform: translateX(-50%); padding: 8px 16px; border-radius: 10px; background: rgba(14,10,30,.78); border: 1px solid var(--line); font: 600 14px var(--display); }
+#pause { left: 50%; top: 58%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 18px; border-radius: 14px; background: rgba(14,10,30,.82); border: 1px solid var(--line); pointer-events: auto; backdrop-filter: blur(6px); }
+#pause b { font: 800 22px var(--display); color: var(--gold2); letter-spacing: .1em; } #pause span { font-size: 13px; color: var(--mute); }
+#settings { z-index: 40; background: rgba(8,6,18,.6); }
+.set-panel h2 { margin: 0 0 4px; font: 800 26px var(--display); color: var(--gold2); }
+.slider { display: flex; flex-direction: column; gap: 6px; } .slider span { display: flex; justify-content: space-between; font: 600 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--gold2); }
+.slider b { color: #fff; font-family: var(--ui); letter-spacing: 0; }
+input[type=range] { width: 100%; accent-color: var(--gold); height: 28px; }
+.check { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; } .check input { width: 20px; height: 20px; accent-color: var(--gold); }
+.binds { width: 100%; border-collapse: separate; border-spacing: 0 4px; }
+.binds th { text-align: left; font: 600 13px var(--ui); color: #e9e3d4; padding-right: 8px; white-space: nowrap; }
+.binds td { width: 34%; }
+.binds button { width: 100%; min-height: 34px; padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); border-bottom-width: 3px; background: rgba(255,255,255,.06); font: 600 13px var(--ui); color: #fff; }
+.binds button:hover { border-color: var(--gold); } .binds button i { color: var(--mute); font-style: normal; }
+.binds button.wait { border-color: var(--gold); background: rgba(232,196,106,.2); animation: blink 1s infinite; }
+@keyframes blink { 50% { opacity: .55; } }
 @media (pointer: fine) { #btns, #joy { display: none; } }
 @media (pointer: coarse) { #quit { top: calc(10px + var(--safe-t)); bottom: auto; right: 50%; transform: translateX(50%); } .slot { width: 190px; } }
 

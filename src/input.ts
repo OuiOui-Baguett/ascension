@@ -1,42 +1,85 @@
 // ============================================================
-// Commandes. Téléphone : pouce gauche = joystick (n'importe où à gauche),
-// glisser à droite = regarder, boutons à droite. Ordinateur : ZQSD/WASD,
-// souris (clic pour verrouiller), clic gauche = frapper, clic droit ou E = pouvoir,
-// Espace = sauter, Maj = esquive.
+// Commandes. Ordinateur : touches et boutons de souris réglables (menu Réglages),
+// enregistrés dans le navigateur. Téléphone : pouce gauche = joystick, glisser à
+// droite = regarder, boutons à droite.
 // ============================================================
+export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'dash' | 'bolt' | 'spell' | 'swap' | 'slot1' | 'slot2';
+export const ACTIONS: [Action, string][] = [
+  ['forward', 'Avancer'], ['back', 'Reculer'], ['left', 'Aller à gauche'], ['right', 'Aller à droite'], ['jump', 'Sauter (2 fois en l\'air)'], ['dash', 'Esquive'],
+  ['bolt', 'Sort de base'], ['spell', 'Grand sort'], ['swap', 'Changer d\'élément'], ['slot1', 'Élément 1'], ['slot2', 'Élément 2'],
+];
+/** Codes physiques : « KeyW » est la touche Z sur un clavier AZERTY, W sur un QWERTY. */
+export const DEFAULT_BINDS: Record<Action, string[]> = {
+  forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], jump: ['Space'], dash: ['ShiftLeft'],
+  bolt: ['Mouse0'], spell: ['Mouse2', 'KeyE'], swap: ['Wheel', 'KeyF'], slot1: ['Digit1'], slot2: ['Digit2'],
+};
+const NAMES: Record<string, string> = {
+  Space: 'Espace', ShiftLeft: 'Maj gauche', ShiftRight: 'Maj droite', ControlLeft: 'Ctrl gauche', ControlRight: 'Ctrl droite', AltLeft: 'Alt', AltRight: 'Alt Gr',
+  Tab: 'Tab', CapsLock: 'Verr. Maj', Enter: 'Entrée', Backspace: 'Retour', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+  Mouse0: 'Clic gauche', Mouse1: 'Clic molette', Mouse2: 'Clic droit', Mouse3: 'Souris 4', Mouse4: 'Souris 5', Wheel: 'Molette',
+};
+let layout: Map<string, string> | null = null;
+(navigator as any).keyboard?.getLayoutMap?.().then((m: Map<string, string>) => { layout = m; }).catch(() => {});
+// sans accès à la disposition du clavier, on suppose l'AZERTY pour un navigateur en français
+const AZERTY: Record<string, string> = { KeyQ: 'A', KeyW: 'Z', KeyA: 'Q', KeyZ: 'W', KeyM: ',', Semicolon: 'M' };
+const FR = (navigator.language || '').toLowerCase().startsWith('fr');
+/** Nom lisible d'une touche, selon la disposition du clavier quand le navigateur la donne. */
+export function keyLabel(code: string) {
+  if (NAMES[code]) return NAMES[code];
+  const l = layout?.get(code); if (l && l.trim()) return l.toUpperCase();
+  if (!layout && FR && AZERTY[code]) return AZERTY[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return 'Pavé ' + code.slice(6);
+  return code;
+}
+
 export class Input {
   mx = 0; my = 0;               // joystick (-1..1), my > 0 = avancer
   lookX = 0; lookY = 0;         // déplacement de la vue accumulé depuis la dernière lecture (pixels)
   private pressed = new Set<string>();
-  /** boutons tenus enfoncés (frapper en continu) */
+  /** actions tenues enfoncées (sort de base en continu) */
   held = new Set<string>();
+  private keyHeld = new Set<string>();
   private lookT = 0; private wheelT = 0;
-  private keys = new Set<string>();
   private joyId = -1; private joyO = { x: 0, y: 0 }; private lookId = -1; private lookP = { x: 0, y: 0 };
   enabled = false;
   touch = matchMedia('(pointer: coarse)').matches;
+  binds: Record<Action, string[]> = structuredClone(DEFAULT_BINDS);
+  private byCode = new Map<string, Action[]>();
+  /** pendant le réglage d'une touche : la prochaine touche ou le prochain clic est envoyé ici */
+  capture: ((code: string) => void) | null = null;
   constructor(private canvas: HTMLCanvasElement, private joy: HTMLElement, private knob: HTMLElement) {
+    try { const b = JSON.parse(localStorage.getItem('nfg.binds') ?? 'null'); if (b) for (const [a] of ACTIONS) if (Array.isArray(b[a])) this.binds[a] = b[a].filter((c: unknown) => typeof c === 'string').slice(0, 2); } catch { /* */ }
+    this.rebuild();
+    const down = (code: string, e: Event, repeat = false) => {
+      if (this.capture) { e.preventDefault(); const f = this.capture; this.capture = null; f(code); return true; }
+      const acts = this.byCode.get(code); if (!acts) return false;
+      for (const a of acts) { if (!repeat) this.pressed.add(a); this.held.add(a); this.keyHeld.add(a); }
+      return true;
+    };
+    const up = (code: string) => { for (const a of this.byCode.get(code) ?? []) { this.held.delete(a); this.keyHeld.delete(a); } };
     addEventListener('keydown', e => {
-      if ((e.target as HTMLElement).tagName === 'INPUT') return;
-      this.keys.add(e.code);
-      if (e.repeat) return;
-      if (e.code === 'Space') { this.pressed.add('jump'); e.preventDefault(); }
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.pressed.add('dash');
-      if (e.code === 'KeyE') this.pressed.add('spell');
-      if (e.code === 'KeyF' || e.code === 'KeyR' || e.code === 'Tab') { this.pressed.add('swap'); e.preventDefault(); }
-      if (e.code === 'Digit1' || e.code === 'Numpad1') this.pressed.add('slot1');
-      if (e.code === 'Digit2' || e.code === 'Numpad2') this.pressed.add('slot2');
+      if ((e.target as HTMLElement).tagName === 'INPUT' && !this.capture) return;
+      if (this.capture && e.code === 'Escape') { this.capture = null; return; }
+      if (down(e.code, e, e.repeat) && this.enabled) e.preventDefault();
     });
-    addEventListener('keyup', e => this.keys.delete(e.code));
-    addEventListener('blur', () => this.keys.clear());
-    canvas.addEventListener('contextmenu', e => e.preventDefault());
-    canvas.addEventListener('mousedown', e => {
-      if (this.touch || !this.enabled) return;
+    addEventListener('keyup', e => up(e.code));
+    addEventListener('blur', () => { this.keyHeld.clear(); this.held.clear(); });
+    addEventListener('contextmenu', e => { if (this.capture || this.enabled) e.preventDefault(); });
+    addEventListener('mousedown', e => {
+      if (this.capture) { down('Mouse' + e.button, e); return; }
+      if (e.target !== canvas || this.touch || !this.enabled) return;
       if (document.pointerLockElement !== canvas) { canvas.requestPointerLock?.(); return; }
-      if (e.button === 0) { this.pressed.add('bolt'); this.held.add('bolt'); } else if (e.button === 2) this.pressed.add('spell');
+      down('Mouse' + e.button, e);
     });
-    addEventListener('mouseup', e => { if (e.button === 0) this.held.delete('bolt'); });
-    canvas.addEventListener('wheel', e => { if (this.enabled && Math.abs(e.deltaY) > 2 && e.timeStamp - this.wheelT > 160) { this.pressed.add('swap'); this.wheelT = e.timeStamp; } }, { passive: true });
+    addEventListener('mouseup', e => up('Mouse' + e.button));
+    addEventListener('wheel', e => {
+      if (Math.abs(e.deltaY) < 2 || e.timeStamp - this.wheelT < 160) return;
+      if (this.capture) { this.wheelT = e.timeStamp; down('Wheel', e); return; }
+      if (!this.enabled || document.pointerLockElement !== canvas) return;
+      this.wheelT = e.timeStamp; for (const a of this.byCode.get('Wheel') ?? []) this.pressed.add(a);
+    }, { passive: true });
     addEventListener('mousemove', e => { if (document.pointerLockElement === canvas) { this.lookX += e.movementX; this.lookY += e.movementY; } });
     // tactile
     canvas.addEventListener('pointerdown', e => {
@@ -58,13 +101,25 @@ export class Input {
         this.lookX += dx * gain; this.lookY += dy * gain * .85; this.lookP = { x: e.clientX, y: e.clientY }; this.lookT = e.timeStamp;
       }
     });
-    const up = (e: PointerEvent) => {
+    const tup = (e: PointerEvent) => {
       if (e.pointerId === this.joyId) { this.joyId = -1; this.mx = this.my = 0; knob.style.transform = ''; joy.classList.remove('on'); }
       if (e.pointerId === this.lookId) this.lookId = -1;
       for (const [a, id] of this.btnPtr) if (id === e.pointerId) { this.held.delete(a); this.btnPtr.delete(a); }
     };
-    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    addEventListener('pointerup', tup); addEventListener('pointercancel', tup);
   }
+  /** Change une touche (slot 0 ou 1) ; une touche ne sert qu'à une action à la fois. */
+  setBind(a: Action, slot: number, code: string | null) {
+    if (code) for (const [b] of ACTIONS) this.binds[b] = this.binds[b].filter(c => c !== code);
+    const l = [...this.binds[a]]; if (code) l[slot] = code; else l.splice(slot, 1);
+    this.binds[a] = l.filter(Boolean).slice(0, 2);
+    this.save();
+  }
+  resetBinds() { this.binds = structuredClone(DEFAULT_BINDS); this.save(); }
+  private save() { this.rebuild(); try { localStorage.setItem('nfg.binds', JSON.stringify(this.binds)); } catch { /* */ } }
+  private rebuild() { this.byCode.clear(); for (const [a] of ACTIONS) for (const c of this.binds[a]) { if (!this.byCode.has(c)) this.byCode.set(c, []); this.byCode.get(c)!.push(a); } this.keyHeld.clear(); }
+  /** Libellé court des touches d'une action (« Z / ↑ »). */
+  label(a: Action) { return this.binds[a].map(keyLabel).join(' / ') || '—'; }
   /** Bouton à l'écran : l'appui déclenche l'action, et le doigt peut ensuite glisser pour viser. */
   bindButton(el: HTMLElement, action: string) {
     el.addEventListener('pointerdown', e => {
@@ -80,15 +135,15 @@ export class Input {
   private btnPtr = new Map<string, number>();
   /** Lit une action appuyée depuis la dernière fois. */
   take(a: string) { const h = this.pressed.has(a); this.pressed.delete(a); return h; }
-  clear() { this.pressed.clear(); this.held.clear(); this.mx = this.my = 0; this.lookX = this.lookY = 0; }
+  clear() { this.pressed.clear(); this.held.clear(); this.keyHeld.clear(); this.mx = this.my = 0; this.lookX = this.lookY = 0; }
   /** Direction de marche voulue (clavier + joystick). */
   move() {
     let x = this.mx, y = this.my;
-    const k = this.keys;
-    if (k.has('KeyW') || k.has('KeyZ') || k.has('ArrowUp')) y += 1;
-    if (k.has('KeyS') || k.has('ArrowDown')) y -= 1;
-    if (k.has('KeyA') || k.has('KeyQ') || k.has('ArrowLeft')) x -= 1;
-    if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
+    const k = this.keyHeld;
+    if (k.has('forward')) y += 1;
+    if (k.has('back')) y -= 1;
+    if (k.has('left')) x -= 1;
+    if (k.has('right')) x += 1;
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     return { x, y };
   }

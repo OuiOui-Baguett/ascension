@@ -11,10 +11,12 @@ import { buildWorld } from './world';
 import { FX, glowOf, colOf } from './fx';
 import { makeParticles } from './particles';
 import { Mage, Viewmodel, colorOf, COLORS, pctColor } from './avatars';
-import { Input } from './input';
+import { Input, keyLabel as keyLabelOf } from './input';
 import { Net, LOCAL } from './net';
 import { audioUnlock, sfx, setMuted, isMuted } from './audio';
 import { ICONS } from './icons';
+import { prefs, initSettings, openSettings, settingsOpen } from './settings';
+import type { Action } from './input';
 import { MOVE, newBody, stepBody, applyFields } from '../shared/fight';
 import { ELEMS, ELEM_IDS, treeSolid, type ElemId } from '../shared/elements';
 import { terrainH, segBlocked, DYN, SOLIDS, SURF, type Solid } from '../shared/island';
@@ -27,7 +29,7 @@ const params = new URLSearchParams(location.search);
 // ---------- scène ----------
 const canvas = $('#c') as HTMLCanvasElement;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, .05, 1000);
+const camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, .08, 1000);
 scene.add(camera);
 const engine = new Engine(canvas, scene, camera);
 const P = makeParticles(scene, engine.quality === 'high');
@@ -45,8 +47,6 @@ fx.onTree = (e, age, on) => {
   if (on) { world.addTree(e.id, e.x, e.y, e.z, age); const s = treeSolid(e); treeSolids.set(e.id, s); DYN.push(s); }
   else { world.removeTree(e.id); const s = treeSolids.get(e.id); if (s) { DYN.splice(DYN.indexOf(s), 1); treeSolids.delete(e.id); } }
 };
-const SENS = [['lente', .7], ['normale', 1], ['rapide', 1.35], ['très rapide', 1.75]] as const;
-let sensI = 1; try { sensI = Math.max(0, Math.min(3, +(localStorage.getItem('nfg.sens') ?? 1))); } catch { /* */ }
 const TEAMC = ['#5aa9ff', '#ff6b6b', '#7bd63a', '#ffd23f'];
 
 // ---------- choix des deux éléments ----------
@@ -131,9 +131,18 @@ $('#train').onclick = () => { begin(); training = 3; net.send({ t: 'create' }); 
 $('#create').onclick = () => { begin(); training = 0; net.send({ t: 'create' }); };
 $('#join').onclick = () => { begin(); const c = ($('#code') as HTMLInputElement).value.trim().toUpperCase(); if (c.length === 4) net.send({ t: 'join', code: c }); else toast('Le code fait 4 lettres.'); };
 $('#snd').onclick = () => { setMuted(!isMuted()); $('#snd').textContent = `Son : ${isMuted() ? 'non' : 'oui'}`; };
-const sensTxt = () => { $('#sens').textContent = `Souris : ${SENS[sensI][0]}`; };
-sensTxt();
-$('#sens').onclick = () => { sensI = (sensI + 1) % SENS.length; sensTxt(); try { localStorage.setItem('nfg.sens', String(sensI)); } catch { /* */ } };
+// les commandes affichées dans le salon suivent les réglages
+function renderKeys() {
+  const k = (a: Action) => input.binds[a].map(c => `<kbd>${esc(keyLabelOf(c))}</kbd>`).join(' ') || '<kbd>—</kbd>';
+  $('#l-keys').innerHTML = `<b>Commandes <button id="l-set" class="link">modifier</button></b><span>${k('forward')}${k('left')}${k('back')}${k('right')} bouger</span><span>${k('bolt')} sort de base</span><span>${k('spell')} grand sort</span><span>${k('swap')} ${k('slot1')} ${k('slot2')} changer d'élément</span><span>${k('jump')} saut (double)</span><span>${k('dash')} esquive</span>`;
+  $('#l-set').onclick = () => openSettings();
+}
+initSettings(input, renderKeys);
+renderKeys();
+$('#open-set').onclick = () => openSettings();
+$('#p-set').onclick = () => openSettings();
+$('#p-resume').onclick = () => canvas.requestPointerLock?.();
+$('#p-quit').onclick = () => $('#quit').click();
 document.querySelectorAll<HTMLElement>('[data-mode]').forEach(b => b.onclick = () => net.send({ t: 'settings', mode: b.dataset.mode as Mode }));
 $('#addbot').onclick = () => net.send({ t: 'bot', add: true });
 $('#rmbot').onclick = () => net.send({ t: 'bot', add: false });
@@ -407,8 +416,8 @@ function frame() {
 }
 
 function play(dt: number, now: number) {
-  const sens = (input.touch ? .0036 : .0021) * SENS[sensI][1];
-  pendX += input.lookX * sens; pendY += input.lookY * sens; input.lookX = input.lookY = 0;
+  const sens = (input.touch ? .0036 : .0021) * prefs.sens;
+  pendX += input.lookX * sens; pendY += input.lookY * sens * (prefs.invY ? -1 : 1); input.lookX = input.lookY = 0;
   const k = input.touch ? 1 - Math.exp(-dt * 26) : 1;
   me.yaw -= pendX * k; me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - pendY * k));
   pendX *= 1 - k; pendY *= 1 - k;
@@ -419,7 +428,7 @@ function play(dt: number, now: number) {
     if (left > 0) { center(String(left), 'Éjecte les autres mages dans la mer !', 900); sfx.beep(); }
     else { center('DUEL !', '', 900); sfx.beep(true); }
   }
-  $('#lockhint').classList.toggle('hidden', input.touch || !!document.pointerLockElement || !me.alive);
+  $('#pause').classList.toggle('hidden', input.touch || !!document.pointerLockElement || !me.alive || settingsOpen());
 
   const b = me.body;
   if (me.alive) {
@@ -430,7 +439,7 @@ function play(dt: number, now: number) {
     for (const x of fx.entList()) applyFields(b, [x.e], x.now, dt);
     const fell = stepBody(b, { mx: f.x * mv.y + r.x * mv.x, mz: f.z * mv.y + r.z * mv.x, jump, dash }, dt);
     if (jump && b.vy > 6 && (wasGround || b.airJumps === 0)) sfx.jump();
-    if (dash && b.dashCd > dcd) { sfx.dash(); fov = 96; }
+    if (dash && b.dashCd > dcd) { sfx.dash(); fov = prefs.fov + 16; }
     if (fell) { net.send({ t: 'fell' }); me.alive = false; me.deadT = now; me.deadX = b.x; me.deadZ = b.z; }
     // changer d'élément
     const sw = input.take('swap'), s1 = input.take('slot1'), s2 = input.take('slot2');
@@ -461,8 +470,8 @@ function play(dt: number, now: number) {
     const bob = b.ground ? Math.sin(t * 11) * .03 * Math.min(1, sp / MOVE.speed) : 0;
     camera.position.set(b.x, b.y + MOVE.eye + bob, b.z);
     camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
-    const want = 80 + (b.stun > 0 ? 10 : 0) + Math.max(0, sp - MOVE.speed) * .6;
-    fov += (Math.max(want, 80) - fov) * Math.min(1, dt * 6);
+    const want = prefs.fov + (b.stun > 0 ? 10 : 0) + Math.max(0, sp - MOVE.speed) * .6;
+    fov += (Math.max(want, prefs.fov) - fov) * Math.min(1, dt * 6);
     const ready = now >= (me.cd[e + ':spell'] ?? 0) ? 1 : 0;
     if (vm) { vm.group.visible = true; vm.update(dt, sp, b.ground, ready); }
     if (dash && b.dashT > 0) fx.dash(b.x, b.y, b.z, colorOf(me.color));

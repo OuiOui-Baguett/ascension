@@ -304,6 +304,8 @@ export class Core {
       const c = solidCenter(s);
       if (Math.hypot(c.x - x, c.z - z) < rad + c.r * .6) { r.broken.add(i); s.gone = true; out.push(i); }
     });
+    // une arche tombe d'un bloc
+    for (const i of [...out]) { const g = SOLIDS[i].grp; if (g) SOLIDS.forEach((o, j) => { if (o.grp === g && !r.broken.has(j)) { r.broken.add(j); o.gone = true; out.push(j); } }); }
     if (out.length) this.all(r, { t: 'brk', i: out });
   }
 

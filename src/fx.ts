@@ -57,6 +57,8 @@ export interface Bolt { update(x: number, y: number, z: number, dt: number): voi
 
 export class FX {
   private live: Live[] = [];
+  /** sorts de base affichés : retirés d'office s'ils ne bougent plus (sécurité contre les fuites) */
+  private bolts = new Map<THREE.Group, number>();
   private ents = new Map<number, { e: Ent; obj: THREE.Object3D; off: number; upd: (now: number, dt: number) => void }>();
   /** pour la position des souffles de flammes : fournie par la page (le lanceur bouge) */
   flameSource: (owner: string) => { o: THREE.Vector3; d: THREE.Vector3 } | null = () => null;
@@ -67,12 +69,14 @@ export class FX {
   update(dt: number) {
     for (let i = this.live.length - 1; i >= 0; i--) if (!this.live[i].update(dt)) this.live.splice(i, 1);
     const now = Date.now();
+    for (const [g, last] of this.bolts) if (now - last > 2500) { this.scene.remove(g); this.bolts.delete(g); }
     for (const x of this.ents.values()) x.upd(now - x.off, dt);
   }
   clear() {
     for (const id of [...this.ents.keys()]) this.entEnd(id, true);
     for (const l of this.live) l.update(1e3);
     this.live = []; this.P.glow.clear(); this.P.soft.clear();
+    for (const g of this.bolts.keys()) this.scene.remove(g); this.bolts.clear();
   }
   private timed(obj: THREE.Object3D | null, life: number, f: (u: number, dt: number, t: number) => void) {
     let t = 0; if (obj) this.scene.add(obj);
@@ -129,13 +133,13 @@ export class FX {
     else core = new THREE.Mesh(new THREE.SphereGeometry(e === 'explosion' ? .3 : .26, 16, 12), add(glow.clone().multiplyScalar(1.4), undefined, { blending: THREE.NormalBlending, transparent: false }));
     g.add(core);
     const halo = new THREE.Mesh(new THREE.SphereGeometry(.42, 16, 12), add(glow.clone().multiplyScalar(.3), undefined, { opacity: .45 })); g.add(halo);
-    this.scene.add(g);
+    this.scene.add(g); g.visible = false; this.bolts.set(g, Date.now());
     let t = 0; const prev = new THREE.Vector3(NaN, 0, 0), dir = new THREE.Vector3(0, 0, 1);
     return {
       update: (x, y, z, dt) => {
         t += dt;
         if (!isNaN(prev.x)) { dir.set(x - prev.x, y - prev.y, z - prev.z); if (dir.lengthSq() > 1e-6) { dir.normalize(); g.lookAt(x + dir.x, y + dir.y, z + dir.z); } }
-        prev.set(x, y, z); g.position.set(x, y, z); g.scale.setScalar(Math.min(1, .25 + t * 6));
+        prev.set(x, y, z); g.position.set(x, y, z); g.scale.setScalar(Math.min(1, .25 + t * 6)); g.visible = true; this.bolts.set(g, Date.now());
         halo.scale.setScalar(1 + Math.sin(t * 25) * .12);
         if (e === 'vent' || e === 'tornade') core.rotation.z += dt * 18;
         if (e === 'givre') core.rotation.z += dt * 6;
@@ -151,7 +155,7 @@ export class FX {
           else if (e === 'tornade') { const a = t * 20 + i, r = .5; P.glow.add({ x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r, vy: .5, life: .3, s0: .15, s1: .03, c0: C(1.4, 3, 2.6), shape: 1 }); }
         }
       },
-      dispose: () => { this.scene.remove(g); g.traverse(o => (o as THREE.Mesh).geometry?.dispose?.()); void col; },
+      dispose: () => { this.scene.remove(g); this.bolts.delete(g); g.traverse(o => (o as THREE.Mesh).geometry?.dispose?.()); void col; },
     };
   }
   impact(e: ElemId, x: number, y: number, z: number) {

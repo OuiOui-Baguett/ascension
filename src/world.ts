@@ -9,6 +9,7 @@ import { shoreR, terrainH, isGrassy, SOLIDS, PALMS, HILL, LIGHTHOUSE, type Solid
 import { Grid, G, ST, BASE } from '../shared/grid';
 import { GROVE } from '../shared/elements';
 import type { PSys } from './particles';
+import { structure, buildForest, buildLife, M as DM } from './decor';
 
 const rnd = (() => { let s = 11; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 export const std = (color: THREE.ColorRepresentation, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, metalness: 0, ...o });
@@ -75,9 +76,9 @@ export interface World {
 export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World {
   const high = quality === 'high';
   const anim: ((t: number, dt: number) => void)[] = [];
-  const HORIZON = new THREE.Color('#cfe9f5');
+  const HORIZON = new THREE.Color('#cfdcef');
   scene.background = HORIZON.clone();
-  scene.fog = new THREE.Fog(HORIZON, 60, 300);
+  scene.fog = new THREE.Fog(HORIZON, 70, 430);
   const SUN = new THREE.Vector3(.5, .58, .42).normalize();
 
   // ---------- ciel : dégradé, soleil, nuages qui dérivent ----------
@@ -88,7 +89,8 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
     fragmentShader: `uniform vec3 sun; uniform float t; varying vec3 vD; ${GLSL_NOISE}
       void main(){
         vec3 d = normalize(vD); float h = max(d.y, 0.);
-        vec3 c = mix(vec3(.8,.91,.97), vec3(.24,.52,.92), pow(h, .5));
+        vec3 c = mix(vec3(.83,.86,.96), vec3(.27,.5,.9), pow(h, .55));
+        c = mix(c, vec3(.98,.82,.86), (1. - smoothstep(0., .25, h)) * .25 * (1. - max(dot(d, sun), 0.)));
         float s = max(dot(d, sun), 0.);
         c += vec3(1.,.86,.6) * (pow(s, 8.) * .25 + pow(s, 60.) * .5) + vec3(1.2,1.1,.9) * smoothstep(.9986, .9992, s) * 3.;
         // nuages en coton, plus denses vers l'horizon
@@ -98,7 +100,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
         vec3 cc = mix(vec3(.72,.76,.86), vec3(1.05,1.02,.98), clamp((n - n2) * 4. + .6, 0., 1.));
         cc += vec3(1.,.8,.55) * pow(s, 6.) * .3;
         c = mix(c, cc, cl * .92);
-        if (d.y < 0.) c = vec3(.8,.91,.97);
+        if (d.y < 0.) c = vec3(.81,.86,.94);
         gl_FragColor = vec4(c, 1.);
       }`,
   }));
@@ -291,7 +293,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
           ${isFlower ? `
           vec2 q = vUv * 2. - 1.; float a = atan(q.y, q.x), r = length(q);
           float pet = .55 + .45 * abs(cos(a * 2.5 + vR * 6.)); if (r > pet) discard;
-          vec3 pc = vR < .3 ? vec3(1., .98, .92) : vR < .55 ? vec3(1., .85, .25) : vR < .8 ? vec3(1., .55, .75) : vec3(.68, .55, 1.);
+          vec3 pc = vR < .45 ? mix(vec3(.2, .3, 1.), vec3(.35, .45, 1.), vR * 2.) : vR < .62 ? vec3(1., .5, .74) : vR < .8 ? vec3(1., .98, .93) : vR < .92 ? vec3(1., .84, .25) : vec3(.72, .5, 1.);
           vec3 col = mix(pc, vec3(1., .78, .15), smoothstep(.3, .15, r));
           col = mix(col, vec3(.85, .95, 1.), vSt.b * .8);
           if (vSt.g > .5) discard;` : `
@@ -323,7 +325,8 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
         const patch = Math.sin(x * .7) * Math.cos(z * .6) * .5 + .5;
         off.push(x, h - .02, z, rnd() * Math.PI * 2);
         dat.push(.32 + rnd() * .3 + patch * .28, .07 + rnd() * .05, rnd(), 0);
-        if (rnd() < .035 * (.4 + patch)) { fOff.push(x, h, z, rnd() * 6.28); fDat.push(.42 + rnd() * .25, .16 + rnd() * .08, rnd(), 0); }
+        const meadow = Math.max(0, Math.sin(x * .23 + 2) * Math.cos(z * .19 - 1) * .5 + Math.sin(x * .07 - z * .09) * .5 + .15);
+        if (rnd() < .03 + meadow * .2) { fOff.push(x, h, z, rnd() * 6.28); fDat.push(.36 + rnd() * .28, .13 + rnd() * .07, meadow > .45 && rnd() < .75 ? rnd() * .45 : .45 + rnd() * .55, 0); }
       }
       if (!off.length) continue;
       for (const [g0, o, d, mat] of [[blade, off, dat, bladeM], [flower, fOff, fDat, flowerM]] as const) {
@@ -421,14 +424,21 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
   });
   const woodM = std('#ffffff', { map: woodTex }), deckM = std('#ffffff', { map: deckTex }), crateM = std('#ffffff', { map: crateTex });
   const stoneM = std('#ffffff', { map: stoneTex }), marble = std('#e3d8c5'), marble2 = std('#c9bca6'), thatch = std('#d9b366', { flatShading: true });
-  const breakables = new Map<number, THREE.Group>();
+  const breakables = new Map<number, THREE.Group>(), byGrp = new Map<string, THREE.Group>();
   SOLIDS.forEach((s, idx) => {
+    if (s.tag === 'arbre' || s.tag === 'sapin') return;
+    if (s.grp && byGrp.has(s.grp)) { breakables.set(idx, byGrp.get(s.grp)!); return; }
+    const deco = structure(s, anim);
+    if (deco) { shade(deco); if (s.brk) { scene.add(deco); breakables.set(idx, deco); if (s.grp) byGrp.set(s.grp, deco); merge(deco, deco); } else statics.add(deco); return; }
     const grp = new THREE.Group();
     if (s.k === 'b') {
       const w = s.x1 - s.x0, d = s.z1 - s.z0, cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
       if (s.tag === 'cabane') {
         const g = terrainH(cx, cz) - .3, h = s.top - g;
-        const walls = new THREE.Mesh(new THREE.BoxGeometry(w - .2, h - .15, d - .2), woodM); walls.position.set(cx, g + (h - .15) / 2, cz); grp.add(walls);
+        const tm = DM.timber.clone(); tm.map = DM.timber.map!.clone(); tm.map.repeat.set(2.2, 1.6); tm.map.needsUpdate = true;
+        const walls = new THREE.Mesh(new THREE.BoxGeometry(w - .2, h - .15, d - .2), tm); walls.position.set(cx, g + (h - .15) / 2, cz); grp.add(walls);
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(w - .05, .45, d - .05), DM.stone); plinth.position.set(cx, g + .3, cz); grp.add(plinth);
+        for (const ox of [-1, 1]) for (const oz of [-1, 1]) { const pot = new THREE.Mesh(new THREE.CylinderGeometry(.16, .12, .3, 8), std('#b8653a')); pot.position.set(cx + ox * (w / 2 + .05), s.top + .15, cz + oz * (d / 2 + .05)); grp.add(pot); const fl = new THREE.Mesh(new THREE.IcosahedronGeometry(.2, 1), std(ox > 0 ? '#e5487a' : '#5b8cff')); fl.position.set(pot.position.x, s.top + .4, pot.position.z); grp.add(fl); }
         const roof = new THREE.Mesh(new THREE.BoxGeometry(w + .3, .18, d + .3), deckM); roof.position.set(cx, s.top - .09, cz); grp.add(roof);
         const rim = new THREE.Mesh(new THREE.BoxGeometry(w + .6, .3, d + .6), thatch); rim.position.set(cx, s.top - .35, cz); grp.add(rim);
         const door = new THREE.Mesh(new THREE.PlaneGeometry(.9, 1.6), std('#3b2414')); door.position.set(cx + w / 2 - .09, g + .95, cz + .4); door.rotation.y = Math.PI / 2; grp.add(door);
@@ -494,13 +504,16 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
   });
 
   // ---------- buissons, fleurs hautes, coquillages ----------
-  const bushM = std('#3f8f2a'), bush2 = std('#56a835');
-  for (let i = 0; i < 22; i++) {
-    const a = rnd() * 6.28, r = 2 + rnd() * 24, x = Math.cos(a) * r, z = Math.sin(a) * r;
+  const bushM = std('#356f24', { roughness: .95 }), bush2 = std('#4a8f2e', { roughness: .95 });
+  for (let i = 0; i < 70; i++) {
+    const a = rnd() * 6.28, r = 2 + rnd() * 26, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (Math.hypot(x + 1.2, z - 1.4) < 7) continue;
     if (SOLIDS.some(s => s.k === 'c' ? Math.hypot(s.x - x, s.z - z) < s.r + 1.2 : x > s.x0 - 1.2 && x < s.x1 + 1.2 && z > s.z0 - 1.2 && z < s.z1 + 1.2)) continue;
     if (Math.hypot(x - HILL.x, z - HILL.z) < 5 || terrainH(x, z) < .3) continue;
     const grp = new THREE.Group(); grp.position.set(x, terrainH(x, z), z);
-    for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(.32 + rnd() * .22, 3), k % 2 ? bushM : bush2); b.position.set((rnd() - .5) * .7, .22 + rnd() * .15, (rnd() - .5) * .7); grp.add(b); }
+    const big = rnd() < .35 ? 1.3 : 1;
+    for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry((.32 + rnd() * .22) * big, 3), k % 2 ? bushM : bush2); b.position.set((rnd() - .5) * .7 * big, (.22 + rnd() * .15) * big, (rnd() - .5) * .7 * big); grp.add(b); }
+    if (rnd() < .4) for (let k = 0; k < 5; k++) { const f = new THREE.Mesh(new THREE.IcosahedronGeometry(.07, 0), std(['#ff5d8f', '#ffffff', '#ffd23f'][i % 3])); f.position.set((rnd() - .5) * .9 * big, (.42 + rnd() * .2) * big, (rnd() - .5) * .9 * big); grp.add(f); }
     shade(grp); statics.add(grp);
   }
   const starShape = new THREE.Shape();
@@ -510,14 +523,41 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
     const a = rnd() * 6.28, R = shoreR(a) * (.86 + rnd() * .08), x = Math.cos(a) * R, z = Math.sin(a) * R;
     const m = new THREE.Mesh(starG, std(i % 2 ? '#ff7a59' : '#ffb347', { side: THREE.DoubleSide })); m.position.set(x, terrainH(x, z) + .02, z); m.rotation.y = rnd() * 6; m.scale.setScalar(.8 + rnd() * .6); statics.add(m);
   }
+  // galets et cailloux
+  for (let i = 0; i < 90; i++) {
+    const a = rnd() * 6.28, R = shoreR(a) * (.55 + rnd() * .4), x = Math.cos(a) * R, z = Math.sin(a) * R;
+    if (terrainH(x, z) < .05) continue;
+    const m = new THREE.Mesh(rockGeo(i + 50), rockM), s = .08 + rnd() * .2; m.scale.set(s, s * .6, s); m.position.set(x, terrainH(x, z) - .02, z); m.rotation.y = rnd() * 6; m.receiveShadow = true; statics.add(m);
+  }
+  // une chaîne de montagnes boisées dans la brume (sans ombres : trop loin)
+  const far = new THREE.Group(); scene.add(far);
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * Math.PI * 2 + rnd() * .2, r = 300 + rnd() * 70, hgt = 40 + rnd() * 70;
+    const R0 = 50 + rnd() * 45, cg = new THREE.SphereGeometry(R0, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+    { const p = cg.attributes.position as THREE.BufferAttribute; for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), ax = Math.atan2(z, x); const s2 = 1 + .1 * Math.sin(ax * 4 + i) + .05 * Math.sin(ax * 9 + i * 2); p.setXYZ(k, x * s2, y * (hgt / R0) * (1 + .12 * Math.sin(ax * 6 + i)), z * s2); } cg.computeVertexNormals(); }
+    const m = new THREE.Mesh(cg, std(new THREE.Color().setHSL(.36 + rnd() * .06, .32, .27 + rnd() * .05), { roughness: 1 }));
+    m.position.set(Math.cos(a) * r, -4, Math.sin(a) * r); m.rotation.y = rnd() * 3; far.add(m);
+  }
   // îlots lointains
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) {
     const a = 1.2 + i * 1.3 + rnd(), r = 140 + rnd() * 80, grp = new THREE.Group(); grp.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     const R = 9 + rnd() * 10, hill = new THREE.Mesh(new THREE.SphereGeometry(R, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), std('#4f8f3a', { flatShading: true })); hill.scale.y = .35 + rnd() * .35; grp.add(hill);
     const beach = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.12, R * 1.18, .5, 18), std('#e9d29c')); grp.add(beach);
-    statics.add(grp);
+    for (let k = 0; k < 9; k++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(2 + rnd() * 2, 1), std('#3f7f34', { flatShading: true })); const aa = rnd() * 6.28, rr = rnd() * R * .7; b.position.set(Math.cos(aa) * rr, R * hill.scale.y * (1 - rr / R) + 1.5, Math.sin(aa) * rr); grp.add(b); }
+    far.add(grp);
   }
   merge(statics, statics);
+  merge(far, far); far.traverse(o => { o.castShadow = false; o.receiveShadow = false; });
+
+  // ---------- grands arbres et sapins, papillons et mouettes ----------
+  const forestT = { value: 0 };
+  const forest = buildForest(scene, stateTex, GU, forestT);
+  anim.push(t => { forestT.value = t; });
+  const felled = new Set<number>();
+  const spots: THREE.Vector3[] = [];
+  for (let k = 0; k < 400 && spots.length < 10; k++) { const a = rnd() * 6.28, r = rnd() * 22, x = Math.cos(a) * r, z = Math.sin(a) * r; if (isGrassy(x, z) && terrainH(x, z) > .2) spots.push(new THREE.Vector3(x, terrainH(x, z), z)); }
+  const life = buildLife(scene, spots);
+  anim.push(t => life(t));
 
   // ---------- arbres du Bosquet ----------
   const trees = new Map<number, { g: THREE.Group; t: number; dying: number }>();
@@ -554,10 +594,24 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
   // ---------- débris du décor détruit ----------
   interface Chunk { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number; rest: boolean }
   const chunks: Chunk[] = [], chunkG = new THREE.BoxGeometry(1, 1, 1);
+  const woodChunk = std('#6b4a2e'), leafChunk = std('#3f8a2a');
+  function fell(i: number) {
+    if (felled.has(i)) return; felled.add(i); forest.hide(i);
+    const s = SOLIDS[i]; if (s.k !== 'c') return;
+    const g0 = terrainH(s.x, s.z), pine = s.tag === 'sapin';
+    for (let k = 0; k < 14; k++) {
+      const m = new THREE.Mesh(chunkG, k < 6 ? woodChunk : leafChunk); const sz = k < 6 ? .35 + rnd() * .3 : .5 + rnd() * .5;
+      m.scale.set(sz * (k < 6 ? .5 : 1), sz * (k < 6 ? 1.6 : 1), sz * (k < 6 ? .5 : 1)); m.position.set(s.x + (rnd() - .5), g0 + 1 + rnd() * 4, s.z + (rnd() - .5)); m.castShadow = true; scene.add(m);
+      const v = new THREE.Vector3(rnd() - .5, .6 + rnd(), rnd() - .5).normalize().multiplyScalar(4 + rnd() * 6);
+      chunks.push({ m, v, w: new THREE.Vector3(rnd() - .5, rnd() - .5, rnd() - .5).multiplyScalar(10), t: 0, rest: false });
+    }
+    for (let k = 0; k < 60; k++) P.soft.add({ x: s.x + (rnd() - .5) * 3, y: g0 + 3 + rnd() * 3, z: s.z + (rnd() - .5) * 3, vx: (rnd() - .5) * 6, vy: rnd() * 4, vz: (rnd() - .5) * 6, life: 1.5 + rnd() * 1.5, s0: .22, s1: .16, c0: pine ? C(.12, .3, .14) : C(.3, .62, .18), a0: 1, a1: 0, grav: 4, drag: 1.4, shape: 2 });
+  }
   function broken(idx: number[], full = false) {
-    if (full) for (const [i, g] of breakables) g.visible = !idx.includes(i);
+    if (full) { for (const [i, g] of breakables) g.visible = !idx.includes(i); forest.showAll(); felled.clear(); for (const i of idx) if (SOLIDS[i]?.tag === 'arbre' || SOLIDS[i]?.tag === 'sapin') { felled.add(i); forest.hide(i); } }
     if (full) return;
     for (const i of idx) {
+      if (SOLIDS[i]?.tag === 'arbre' || SOLIDS[i]?.tag === 'sapin') { fell(i); continue; }
       const g = breakables.get(i); if (!g || !g.visible) continue;
       g.visible = false;
       const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
@@ -577,6 +631,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys): World 
   // ---------- tout remettre en place (nouvelle manche) ----------
   function reset() {
     for (const g of breakables.values()) g.visible = true;
+    forest.showAll(); felled.clear();
     for (const tr of trees.values()) scene.remove(tr.g); trees.clear();
     for (const c of chunks) scene.remove(c.m); chunks.length = 0;
     applyGrid([], true);

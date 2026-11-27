@@ -29,6 +29,16 @@ pas, brûle, gèle et repousse, fleurs, flammes et fumée qui courent dans les p
 de l'élément, bâton à cristal flottant à la première personne, police Cinzel. Les bots jouent leurs deux éléments
 (et gèlent la mer ou s'envolent au vent pour revenir sur l'île).
 
+**Mise à jour « île en bazar organisé »** : village à colombages (deux maisons, cabanon, étal du marché, puits,
+tonneaux, barrières), tour de guet, moulin qui tourne au sommet de la colline, arches de pierre en blocs, tente et
+épave échouée, 18 grands arbres feuillus et 7 sapins (ils brûlent en rouge, gèlent, et tombent sous les explosions
+et les tornades), prés de bleuets, papillons, mouettes, collines boisées dans la brume à l'horizon. Tout ce qui est
+grand se casse et revient à chaque manche. Le centre de l'île reste dégagé pour se battre. Côté serveur, un index
+spatial divise par 2,5 le coût des collisions malgré deux fois plus d'obstacles.
+
+**Réglages** (accueil, salon, ou Échap en jeu) : sensibilité de la souris, champ de vision, axe vertical inversé, et
+toutes les touches (2 par action, clavier, boutons de souris ou molette), enregistrées dans le navigateur.
+
 Limites connues : pensé pour l'ordinateur (le téléphone marche mais n'est pas optimisé : qualité basse, boutons
 simples) ; herbe moins dense que dans un moteur de jeu ; débris simples (pas de vraie physique) ; pas encore testé
 à plusieurs en vrai.
@@ -52,9 +62,9 @@ s'entraîner seul, reconnexion.
 
 ## Commandes
 
-- Ordinateur : clic dans le jeu pour viser à la souris, ZQSD ou WASD pour bouger, clic gauche = sort de base (rester
-  appuyé), clic droit ou E = grand sort, 1 / 2, molette ou F = changer d'élément, Espace = sauter (2 fois),
-  Maj = esquive.
+- Ordinateur (par défaut, tout se change dans Réglages) : clic dans le jeu pour viser à la souris, ZQSD (WASD en
+  QWERTY) pour bouger, clic gauche = sort de base (rester appuyé), clic droit ou E = grand sort, 1 / 2, molette ou
+  F = changer d'élément, Espace = sauter (2 fois), Maj = esquive, Échap = pause.
 - Téléphone (à l'horizontale) : pouce gauche = joystick, glisser à droite = regarder, boutons sort / grand sort /
   changer / saut / esquive.
 
@@ -85,4 +95,5 @@ Paramètres d'URL : `?local` (serveur dans la page), `?quality=high|medium|low`,
 - `shared/protocol.ts` — messages
 - `server/` — serveur Node (site + WebSocket `/ws`)
 - `src/world.ts` — l'île à l'écran (ciel, mer qui gèle, herbe, feu, débris) · `src/fx.ts` — runes et effets des sorts
+- `src/decor.ts` — village, tour, moulin, arches, arbres et sapins, papillons · `src/settings.ts` — réglages et touches
 - `src/particles.ts` — particules · `src/avatars.ts` — mages et bâton à la 1re personne · `src/main.ts` — menus, combat, HUD
