@@ -54,9 +54,47 @@ const streakTex = canvasTex(256, 16, x => { const g = x.createLinearGradient(0, 
 /** Trace de brûlure / de givre au sol. */
 const scorchTex = canvasTex(256, 256, x => { const g = x.createRadialGradient(128, 128, 10, 128, 128, 128); g.addColorStop(0, 'rgba(20,14,10,.95)'); g.addColorStop(.55, 'rgba(30,22,16,.7)'); g.addColorStop(1, 'rgba(30,22,16,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); });
 
+/** Anti écran blanc : tout effet lumineux s'éteint quand il passe tout près de l'œil
+ *  (au pixel près, donc même un grand anneau ou un halo qui traverse la caméra). */
+export function nearFade<M extends THREE.Material>(m: M, n0 = .7, n1 = 3, alphaOnly = false): M {
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying float vNZ;\n' + sh.vertexShader.replace('#include <logdepthbuf_vertex>', '#include <logdepthbuf_vertex>\n vNZ = -mvPosition.z;');
+    sh.fragmentShader = 'varying float vNZ;\n' + sh.fragmentShader.replace('#include <fog_fragment>', `#include <fog_fragment>\n gl_FragColor${alphaOnly ? '.a' : ''} *= smoothstep(${n0.toFixed(2)}, ${n1.toFixed(2)}, vNZ);`);
+  };
+  m.customProgramCacheKey = () => `nf${n0}_${n1}_${alphaOnly}`;
+  return m;
+}
+const NEARGL = 'smoothstep(.7, 3., vZ)';
 const add = (color: THREE.Color, map?: THREE.Texture, o: THREE.MeshBasicMaterialParameters = {}) =>
-  new THREE.MeshBasicMaterial({ color, map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, toneMapped: false, ...o });
-const sprite = (color: THREE.Color, s: number) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); m.scale.setScalar(s); return m; };
+  nearFade(new THREE.MeshBasicMaterial({ color, map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, toneMapped: false, ...o }));
+const sprite = (color: THREE.Color, s: number, fade = true) => { const mat = new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }); const m = new THREE.Sprite(fade ? nearFade(mat) : mat); m.scale.setScalar(s); return m; };
+
+// ---------- planches animées : vraies explosions, boules de feu, flammes et fumées
+// (flipbooks CC0 de Unity Labs Paris, simulés sous Houdini par Thomas Iché) ----------
+type FBK = 'boom' | 'ball' | 'flame' | 'smoke';
+const FBDEF: Record<FBK, { file: string; c: number; r: number; n: number; add: boolean }> = {
+  boom: { file: 'fb_boom.webp', c: 5, r: 5, n: 25, add: false },
+  ball: { file: 'fb_ball.jpg', c: 8, r: 8, n: 64, add: true },
+  flame: { file: 'fb_flame.webp', c: 16, r: 4, n: 64, add: false },
+  smoke: { file: 'fb_smoke.webp', c: 8, r: 8, n: 64, add: false },
+};
+const FBTEX: Partial<Record<FBK, THREE.Texture>> = {}, FBCLONES: Record<string, Set<THREE.Texture>> = {};
+function fbTex(k: FBK) {
+  let t = FBTEX[k];
+  if (!t) { const set = FBCLONES[k] = new Set(); t = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'tex/' + FBDEF[k].file, () => { for (const c of set) c.needsUpdate = true; }); t.colorSpace = THREE.SRGBColorSpace; FBTEX[k] = t; }
+  return t;
+}
+class Flip {
+  sprite: THREE.Sprite; private tex: THREE.Texture; private d: typeof FBDEF[FBK];
+  constructor(private k: FBK, color: THREE.Color, size: number) {
+    this.d = FBDEF[k]; const base = fbTex(k); this.tex = base.clone(); this.tex.repeat.set(1 / this.d.c, 1 / this.d.r);
+    if (base.image) this.tex.needsUpdate = true; else FBCLONES[k].add(this.tex);
+    const mat = new THREE.SpriteMaterial({ map: this.tex, color, transparent: true, depthWrite: false, blending: this.d.add ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false, fog: false });
+    this.sprite = new THREE.Sprite(nearFade(mat, .8, 3.2, !this.d.add)); this.sprite.scale.setScalar(size); this.frame(0);
+  }
+  frame(f: number) { const n = this.d.n, i = ((Math.floor(f) % n) + n) % n; this.tex.offset.set((i % this.d.c) / this.d.c, 1 - (Math.floor(i / this.d.c) + 1) / this.d.r); }
+  dispose() { FBCLONES[this.k].delete(this.tex); this.sprite.material.dispose(); }
+}
 
 const NOISE = `float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
   float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -68,11 +106,11 @@ function energyMat(core: THREE.Color, edge: THREE.Color) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
     uniforms: { t: { value: 0 }, a: { value: 1 }, c0: { value: core }, c1: { value: edge } },
-    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: `uniform float t; uniform float a; uniform vec3 c0; uniform vec3 c1; varying vec3 vN; varying vec3 vV; varying vec3 vP; ${NOISE}
+    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying float vZ; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.); vZ = -mv.z; vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `uniform float t; uniform float a; uniform vec3 c0; uniform vec3 c1; varying vec3 vN; varying vec3 vV; varying vec3 vP; varying float vZ; ${NOISE}
       void main(){ float f = abs(dot(vN, vV)); float n = fbm(vP * 2.2 + vec3(0., -t * 2.5, t));
         float k = smoothstep(.15, .95, f * .8 + n * .5);
-        vec3 col = mix(c1, c0, k); float al = (pow(f, 1.4) * .85 + n * .35) * a;
+        vec3 col = mix(c1, c0, k); float al = (pow(f, 1.4) * .85 + n * .35) * a * ${NEARGL};
         gl_FragColor = vec4(col * al, al); }`,
   });
 }
@@ -81,8 +119,8 @@ function shellMat(color: THREE.Color) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
     uniforms: { a: { value: 1 }, c: { value: color } },
-    vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'uniform float a; uniform vec3 c; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1. - abs(dot(vN, vV)), 2.5); gl_FragColor = vec4(c * f * a, f * a); }',
+    vertexShader: 'varying vec3 vN; varying vec3 vV; varying float vZ; void main(){ vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.); vZ = -mv.z; vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `uniform float a; uniform vec3 c; varying vec3 vN; varying vec3 vV; varying float vZ; void main(){ float f = pow(clamp(1. - abs(dot(vN, vV)), 0., 1.), 2.5) * ${NEARGL}; gl_FragColor = vec4(c * f * a, f * a); }`,
   });
 }
 
@@ -100,7 +138,7 @@ class Trail {
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
       uniforms: { c: { value: color }, a: { value: 1 } },
       vertexShader: 'attribute float aT; attribute float aS; varying float vT; varying float vS; varying float vZ; void main(){ vT = aT; vS = aS; vec4 mv = modelViewMatrix * vec4(position, 1.); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform vec3 c; uniform float a; varying float vT; varying float vS; varying float vZ; void main(){ float k = pow(1. - vT, 1.6) * pow(1. - abs(vS), .7) * a * smoothstep(.6, 3., vZ); gl_FragColor = vec4(mix(c, vec3(3.), (1. - abs(vS)) * (1. - vT) * .35) * k, k); }',
+      fragmentShader: 'uniform vec3 c; uniform float a; varying float vT; varying float vS; varying float vZ; void main(){ float k = pow(1. - vT, 1.6) * pow(1. - abs(vS), .7) * a * smoothstep(.9, 3.5, vZ); gl_FragColor = vec4(mix(c, vec3(3.), (1. - abs(vS)) * (1. - vT) * .35) * k, k); }',
     }));
     this.mesh.frustumCulled = false; scene.add(this.mesh);
   }
@@ -134,6 +172,7 @@ export class FX {
   onTree: (e: Ent, age: number, add: boolean) => void = () => {};
   constructor(private scene: THREE.Scene, private P: PSys) {
     RUNE_BIG = runeTexture(7, 'big'); RUNE_SMALL = runeTexture(31, 'small');
+    (['boom', 'ball', 'flame', 'smoke'] as FBK[]).forEach(fbTex);
     for (let i = 0; i < 4; i++) { const l = new THREE.PointLight('#ffffff', 0, 30, 1.7); scene.add(l); this.lights.push({ l, t: 1, life: 1, i0: 0, tag: '' }); }
   }
   update(dt: number) {
@@ -142,7 +181,7 @@ export class FX {
     const now = Date.now();
     for (const [g, last] of this.bolts) if (now - last > 2500) { this.scene.remove(g); this.bolts.delete(g); }
     for (const x of this.ents.values()) x.upd(now - x.off, dt);
-    for (const s of this.lights) { s.t += dt; const u = Math.min(1, s.t / s.life); s.l.intensity = s.i0 * (1 - u) * (1 - u); }
+    for (const s of this.lights) { s.t += dt; const u = Math.min(1, s.t / s.life); s.l.intensity = s.i0 * (1 - u) * (1 - u) * THREE.MathUtils.smoothstep(this.camP.distanceTo(s.l.position), 2, 7); }
   }
   clear() {
     for (const id of [...this.ents.keys()]) this.entEnd(id, true);
@@ -184,14 +223,26 @@ export class FX {
     m.position.set(x, y, z); if (normal) m.lookAt(m.position.clone().add(normal)); else m.rotation.x = -Math.PI / 2;
     this.timed(m, life, u => { m.scale.setScalar(.2 + r * (1 - Math.pow(1 - u, 2.5))); (m.material as THREE.MeshBasicMaterial).opacity = 1 - u; });
   }
-  flash(x: number, y: number, z: number, r: number, color: THREE.Color, life = .25) {
-    const m = sprite(color.clone().multiplyScalar(.6), r * 2); m.position.set(x, y, z);
-    this.timed(m, life, u => { m.scale.setScalar(r * 2.4 * (.4 + u * .8)); const dc = this.camP.distanceTo(m.position); m.material.opacity = (1 - u) * (1 - u) * THREE.MathUtils.clamp((dc - r * .8) / (r * 2), 0, 1); });
+  flash(x: number, y: number, z: number, r: number, color: THREE.Color, life = .25, fade = true) {
+    const m = sprite(color.clone().multiplyScalar(.6), r * 2, fade); m.position.set(x, y, z);
+    this.timed(m, life, u => { m.scale.setScalar(r * 2.4 * (.4 + u * .8)); const dc = this.camP.distanceTo(m.position); m.material.opacity = (1 - u) * (1 - u) * (fade ? THREE.MathUtils.clamp((dc - r * .8) / (r * 2), 0, 1) : 1); });
   }
   /** Sphère de choc qui grandit (souffle visible). */
   shock(x: number, y: number, z: number, r: number, color: THREE.Color, life = .6) {
     const mat = shellMat(color.clone()), m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), mat); m.position.set(x, y, z);
     this.timed(m, life, u => { m.scale.setScalar(.3 + r * (1 - Math.pow(1 - u, 3))); const k = this.camP.distanceTo(m.position) / m.scale.x; mat.uniforms.a.value = (1 - u) * .9 * THREE.MathUtils.smoothstep(k, .85, 1.4); }, () => mat.dispose());
+  }
+  /** Une planche animée jouée une fois (explosion, fumée) ou en boucle (flammes). */
+  flip(k: FBK, x: number, y: number, z: number, size: number, life: number, o: { color?: THREE.Color; glow?: number; loop?: boolean; fps?: number; rise?: number; grow?: number; delay?: number } = {}) {
+    if (o.delay) { this.timed(null, o.delay, () => {}, () => this.flip(k, x, y, z, size, life, { ...o, delay: 0 })); return; }
+    const f = new Flip(k, (o.color ?? C(1, 1, 1)).clone(), size), s = f.sprite, base = (o.color ?? C(1, 1, 1)).clone(), n = FBDEF[k].n;
+    s.position.set(x, y, z); s.material.rotation = k === 'flame' ? 0 : rnd() * 6.28;
+    this.timed(s, life, (u, _dt, t) => {
+      f.frame(o.loop ? t * (o.fps ?? 30) : Math.min(n - 1, u * n));
+      s.scale.setScalar(size * (1 + u * (o.grow ?? 0))); s.position.y = y + (o.rise ?? 0) * t;
+      s.material.color.copy(base).multiplyScalar(1 + (o.glow ?? 0) * Math.pow(1 - u, 3));
+      s.material.opacity = o.loop ? Math.min(1, t * 6, (1 - u) * 4) : Math.min(1, (1 - u) * 6);
+    }, () => f.dispose());
   }
   /** Marque au sol qui s'efface lentement. */
   scorch(x: number, z: number, r: number, frost = false) {
@@ -225,8 +276,19 @@ export class FX {
   }
 
   // ---------- lancer un sort de base : éclair au bout de la main ----------
-  muzzle(e: ElemId, x: number, y: number, z: number, d: THREE.Vector3) {
+  muzzle(e: ElemId, x: number, y: number, z: number, d: THREE.Vector3, own = false) {
     const [c0, c1] = HUE[e];
+    if (own) {
+      // tout près de l'œil : petite lueur plafonnée (pas de halo), le cercle magique part 3 m devant
+      const soft = c0.clone().multiplyScalar(.85 / Math.max(c0.r, c0.g, c0.b));
+      this.flash(x, y, z, .18, soft, .1, false);
+      const f = 3.2; this.ring(x + d.x * f, y + d.y * f, z + d.z * f, .55, c1.clone().multiplyScalar(.35), .2, d);
+      for (let i = 0; i < 10; i++) {
+        const sp = 9 + rnd() * 6, j = () => (rnd() - .5) * 1.6, o = 1.6 + rnd();
+        this.P.glow.add({ x: x + d.x * o, y: y + d.y * o, z: z + d.z * o, vx: d.x * sp + j(), vy: d.y * sp + j(), vz: d.z * sp + j(), life: .2 + rnd() * .12, s0: .12, s1: .02, c0, c1, shape: 1, drag: 4 });
+      }
+      return;
+    }
     this.flash(x, y, z, .5, c0.clone().multiplyScalar(.4), .14);
     this.ring(x + d.x * .3, y + d.y * .3, z + d.z * .3, 1.1, c1, .22, d);
     this.rune(x + d.x * .25, y + d.y * .25, z + d.z * .25, .55, c1.clone().multiplyScalar(1.2), 60, { small: true, normal: d, spin: 8, hold: .14 });
@@ -244,10 +306,10 @@ export class FX {
     const halo = sprite(c1.clone().multiplyScalar(.9), 1.5); g.add(halo);
     let spin: THREE.Object3D | null = null;
     let energy: THREE.ShaderMaterial | null = null;
+    let ball: Flip | null = null;
     if (e === 'feu' || e === 'explosion') {
-      energy = energyMat(c0.clone(), c1.clone());
-      const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(e === 'explosion' ? .42 : .36, 3), energy); g.add(ball);
-      const core = new THREE.Mesh(new THREE.SphereGeometry(e === 'explosion' ? .2 : .16, 12, 10), new THREE.MeshBasicMaterial({ color: C(6, 5, 3.5), toneMapped: false })); g.add(core);
+      ball = new Flip('ball', e === 'explosion' ? C(2.1, 1.7, 1.2) : C(1.9, 1.3, 1), e === 'explosion' ? 1.9 : 1.5); g.add(ball.sprite); parts.push(ball.sprite);
+      halo.scale.setScalar(1); (halo.material as THREE.SpriteMaterial).color.multiplyScalar(.5);
     } else if (e === 'givre') {
       const shard = new THREE.Mesh(new THREE.OctahedronGeometry(.22, 0), new THREE.MeshBasicMaterial({ color: C(2.4, 3.6, 4.4), toneMapped: false })); shard.scale.set(.75, .75, 2.6); g.add(shard); spin = shard;
       for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.OctahedronGeometry(.09, 0), add(C(1.6, 2.6, 3.4))); s.position.set(Math.cos(i * 2.1) * .3, Math.sin(i * 2.1) * .3, -.25); s.scale.set(.6, .6, 2); shard.add(s); }
@@ -275,10 +337,15 @@ export class FX {
       update: (x, y, z, dt) => {
         t += dt; cur.set(x, y, z);
         if (!isNaN(prev.x)) { dir.set(x - prev.x, y - prev.y, z - prev.z); if (dir.lengthSq() > 1e-6) { dir.normalize(); g.lookAt(x + dir.x, y + dir.y, z + dir.z); } }
-        prev.copy(cur); g.position.copy(cur); g.scale.setScalar(Math.min(1, .3 + t * 7)); g.visible = true; this.bolts.set(g, Date.now());
+        prev.copy(cur); g.position.copy(cur);
+        // collé à l'œil (le sien au départ, ou celui qu'on reçoit en pleine tête) : on ne dessine pas le projectile,
+        // sinon un éclat de glace ou une graine opaque remplit tout l'écran (écran blanc / vert / noir)
+        const dc = this.camP.distanceTo(cur); g.visible = dc > 1.3;
+        g.scale.setScalar(Math.min(1, .3 + t * 7) * THREE.MathUtils.clamp((dc - 1.3) / 2, .25, 1)); this.bolts.set(g, Date.now());
         trail.mesh.visible = true; trail.push(cur, this.camP);
-        halo.scale.setScalar(1.5 * (1 + Math.sin(t * 25) * .12));
+        halo.scale.setScalar((ball ? .9 : 1.5) * (1 + Math.sin(t * 25) * .12));
         if (energy) energy.uniforms.t.value = t;
+        if (ball) ball.frame(t * 40);
         if (spin) spin.rotation.z += dt * (e === 'givre' ? 8 : 16);
         const n = Math.ceil(dt * 120);
         for (let i = 0; i < n; i++) {
@@ -292,24 +359,32 @@ export class FX {
           else { const a = t * 22 + i, r = .6; P.glow.add({ x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r, vy: .8, life: .35, s0: .17, s1: .03, c0: C(1.6, 3.4, 3), shape: 1 }); }
         }
       },
-      dispose: () => { this.scene.remove(g); this.bolts.delete(g); g.traverse(o => (o as THREE.Mesh).geometry?.dispose?.()); trail.dispose(); void parts; },
+      dispose: () => { ball?.dispose(); this.scene.remove(g); this.bolts.delete(g); g.traverse(o => (o as THREE.Mesh).geometry?.dispose?.()); trail.dispose(); void parts; },
     };
   }
   impact(e: ElemId, x: number, y: number, z: number) {
     const [c0, c1] = HUE[e], big = e === 'explosion';
+    // touché en pleine tête : pas de fumée ni de grosse boule devant les yeux, on garde la lisibilité
+    const near = this.camP.distanceTo(new THREE.Vector3(x, y, z)) < 4.5, ks = near ? .55 : 1;
     this.flash(x, y, z, big ? 3.2 : 1.5, c0, big ? .4 : .25);
     this.light(x, y + .5, z, c0, big ? 30 : 10, big ? 18 : 9, big ? .45 : .25);
     this.ring(x, y + .05, z, big ? 5 : 2.4, c1, big ? .5 : .32);
     switch (e) {
-      case 'feu': this.burst(x, y, z, 40, { c0: C(4, 2.2, .5), c1: C(1.3, .2, .02), speed: 6, life: .6, s0: .7, s1: .1, shape: 0, grav: -1.5 }); this.burst(x, y, z, 24, { c0: C(5, 2, .4), speed: 10, life: .9, s0: .09, grav: 8 }); this.burst(x, y, z, 6, { c0: C(.25, .21, .18), soft: true, speed: 1.5, life: 1.4, s0: .6, s1: 1.8, shape: 0, a0: .4, grav: -1 }); break;
-      case 'givre': this.burst(x, y, z, 34, { c0: C(2.2, 3.4, 4), speed: 7, life: .7, s0: .22, s1: .03, shape: 2, grav: 10 }); this.burst(x, y, z, 10, { c0: C(.85, .95, 1), soft: true, speed: 2, life: 1, s0: .6, s1: 1.6, shape: 0, a0: .5, grav: 0 }); this.shards(x, y, z, 7, 1.1); break;
+      case 'feu': {
+        this.flip('boom', x, y + .3, z, 3.4 * ks, .85, { glow: .9, grow: .25 });
+        if (!near) this.flip('smoke', x, y + .8, z, 3, 1.8, { color: C(.42, .38, .35), rise: 1.1, grow: .5, delay: .25 });
+        const gy = Math.max(.02, terrainH(x, z));
+        for (let i = 0; i < 3; i++) { const a = rnd() * 6.28, d = .5 + rnd() * .9; this.flip('flame', x + Math.cos(a) * d, gy + .55, z + Math.sin(a) * d, 1.3 + rnd() * .5, 1.4 + rnd() * .8, { loop: true, fps: 34 + rnd() * 10, color: C(1.5, 1.3, 1.2) }); }
+        this.burst(x, y, z, 12, { c0: C(4, 2.2, .5), c1: C(1.3, .2, .02), speed: 6, life: .5, s0: .5, s1: .1, shape: 0, grav: -1.5 }); this.burst(x, y, z, 24, { c0: C(5, 2, .4), speed: 10, life: .9, s0: .09, grav: 8 }); break; }
+      case 'givre': this.burst(x, y, z, 34, { c0: C(2.2, 3.4, 4), speed: 7, life: .7, s0: .22, s1: .03, shape: 2, grav: 10 }); this.burst(x, y, z, 10, { c0: C(.85, .95, 1), soft: true, speed: 2, life: 1, s0: .6, s1: 1.6, shape: 0, a0: .5, grav: 0 }); if (!near) this.shards(x, y, z, 7, 1.1); break;
       case 'vent': this.ring(x, y, z, 3.4, C(1.4, 1.6, 1.5), .4, UP); this.burst(x, y, z, 20, { c0: C(.95, 1, .97), soft: true, speed: 6, life: .6, s0: .6, s1: 1.5, shape: 0, a0: .35, grav: 0 }); break;
       case 'croissance': this.burst(x, y, z, 34, { c0: C(.35, .8, .2), soft: true, speed: 5, life: 1.1, s0: .2, s1: .14, shape: 2, a0: 1, grav: 6 }); this.burst(x, y, z, 14, { c0: C(1.4, 3.6, 1), speed: 4, life: .6 }); break;
       case 'explosion':
         this.shock(x, y, z, 3.6, C(3.6, 2, .7), .45);
-        this.burst(x, y, z, 70, { c0: C(5, 3, 1), c1: C(1.6, .3, .05), speed: 10, life: .55, s0: .8, s1: .1, shape: 0, grav: 0 });
+        this.flip('boom', x, y + .6, z, 7 * ks, 1.05, { glow: 1.1, grow: .2 });
+        for (let i = 0; i < 3; i++) { const a = rnd() * 6.28; this.flip('boom', x + Math.cos(a) * 1.6, y + .4 + rnd(), z + Math.sin(a) * 1.6, (3.6 + rnd() * 1.5) * ks, .8, { glow: .8, delay: .05 + i * .06 }); }
+        if (!near) this.flip('smoke', x, y + 1.5, z, 6.5, 2.4, { color: C(.36, .32, .3), rise: 1.6, grow: .6, delay: .3 });
         this.burst(x, y, z, 36, { c0: C(5, 3.4, 1.4), speed: 15, life: 1, s0: .11, grav: 10 });
-        this.burst(x, y, z, 14, { c0: C(.3, .27, .25), soft: true, speed: 2.5, life: 1.8, s0: 1.2, s1: 3, shape: 0, a0: .5, grav: -1.2 });
         this.debris(x, y + .2, z, 6, 9); this.scorch(x, z, 2.2); break;
       case 'singularite': this.ring(x, y, z, 3.4, C(2.4, 1, 4), .4, UP); this.burst(x, y, z, 34, { c0: C(2.4, 1.1, 4), speed: -7, life: .4, s0: .16, spread: 5 }); this.shock(x, y, z, 1.8, C(2.4, 1, 4), .3); break;
       case 'tornade': this.burst(x, y, z, 30, { c0: C(1.6, 3.4, 3), speed: 5, up: 2.4, life: .7, s0: .16 }); this.ring(x, y, z, 2.6, C(1.4, 3, 2.6), .4); break;
@@ -465,15 +540,17 @@ export class FX {
     this.ring(x, y + .3, z, r * 1.8, C(5, 3.5, 1.6), .45);
     this.shock(x, y + 1, z, r * 1.9, C(2.2, 1.2, .4), .6);
     this.scorch(x, z, r * 1.3);
-    const mat = energyMat(C(4.2, 2.6, .9), C(2.4, .5, .05)), ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), mat);
-    ball.position.set(x, y + 1, z);
-    this.timed(ball, 1.3, u => { ball.scale.setScalar(r * (.35 + Math.pow(u, .35) * 1.05)); mat.uniforms.t.value = u * 3; const k = this.camP.distanceTo(ball.position) / ball.scale.x; mat.uniforms.a.value = Math.pow(1 - u, 1.5) * THREE.MathUtils.smoothstep(k, .9, 1.5); ball.position.y = y + 1 + u * 3.5; }, () => mat.dispose());
+    // la boule de feu : une énorme explosion au centre, une couronne d'explosions autour, puis le champignon
+    this.flip('boom', x, y + r * .7, z, r * 2.6, 1.5, { glow: 1.2, grow: .3 });
+    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + rnd() * .5, d = r * (.5 + rnd() * .35); this.flip('boom', x + Math.cos(a) * d, y + 1 + rnd() * r * .4, z + Math.sin(a) * d, r * (1 + rnd() * .5), 1.1, { glow: .9, delay: .04 + rnd() * .3 }); }
+    for (let i = 0; i < 5; i++) this.flip('smoke', x + (rnd() - .5) * r * .6, y + r * (.6 + i * .35), z + (rnd() - .5) * r * .6, r * (1.6 + i * .25), 3.4, { color: C(.34, .3, .28), rise: 2.2 + i * .5, grow: .7, delay: .35 + i * .12 });
+    for (let i = 0; i < 6; i++) { const a = rnd() * 6.28, d = r * (.3 + rnd() * .8), gy = Math.max(.02, terrainH(x + Math.cos(a) * d, z + Math.sin(a) * d)); this.flip('flame', x + Math.cos(a) * d, gy + 1.1, z + Math.sin(a) * d, 2.4 + rnd() * 1.2, 2.5 + rnd() * 1.5, { loop: true, fps: 32, color: C(1.5, 1.3, 1.2), delay: .3 }); }
     // colonne et chapeau de fumée
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 30; i++) {
       const h = rnd(), a = rnd() * 6.28, rr = (h > .7 ? r * 1.1 : r * .35) * Math.sqrt(rnd());
       this.P.soft.add({ x: x + Math.cos(a) * rr * .4, y: y + 1, z: z + Math.sin(a) * rr * .4, vx: Math.cos(a) * rr * .5, vy: 4 + h * 9, vz: Math.sin(a) * rr * .5, life: 3 + rnd() * 2, s0: 2, s1: 6.5, c0: C(.32, .26, .22), c1: C(.55, .53, .52), a0: .55, a1: 0, drag: 1.1, grav: -.4 });
     }
-    this.burst(x, y + 1, z, 220, { c0: C(5, 3.2, 1.2), c1: C(1.8, .35, .05), speed: r * 3.4, up: .9, life: .9, s0: 1.6, s1: .25, shape: 0, grav: 2, drag: 2.4 });
+    this.burst(x, y + 1, z, 70, { c0: C(5, 3.2, 1.2), c1: C(1.8, .35, .05), speed: r * 3.4, up: .9, life: .9, s0: 1.6, s1: .25, shape: 0, grav: 2, drag: 2.4 });
     this.burst(x, y + 1, z, 90, { c0: C(5, 3.4, 1.4), speed: r * 5.5, up: 1.4, life: 1.6, s0: .14, s1: .03, grav: 12, drag: 1 });
     this.burst(x, y + .3, z, 50, { c0: C(.5, .4, .3), soft: true, speed: r * 2.4, up: 2, life: 1.8, s0: .22, s1: .18, shape: 2, a0: 1, grav: 14, drag: .6 });
     this.debris(x, y + .5, z, 22, 16);

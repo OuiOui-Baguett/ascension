@@ -44,7 +44,7 @@ export class Particles {
         void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv;
           gl_PointSize = clamp(aSize * uPx / max(.3, -mv.z), 1., 360.); vC = aCol; vS = aShape; vR = aRot;
           // tout près de la caméra : on efface (sinon l'écran se remplit de lumière)
-          vA = aA * smoothstep(.5, 2.8, -mv.z); }`,
+          vA = aA * smoothstep(.8, 3.4, -mv.z); }`,
       fragmentShader: `uniform float uGain; uniform sampler2D uTex; varying vec3 vC; varying float vA; varying float vS; varying float vR;
         void main(){ vec2 q = gl_PointCoord * 2. - 1.; float r = length(q), f;
           if (vS > 9.5) {

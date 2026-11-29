@@ -634,7 +634,7 @@ function play(dt: number, now: number) {
       // le projectile part de la main (3e personne) ou du bâton (1re) et file vers le réticule
       if (prefs.fps && vm) vm.tip(tmpO); else if (meAv) meAv.tip(tmpO); else tmpO.set(ex + d.x * .7, ey - .15 + d.y * .7, ez + d.z * .7);
       const far = new THREE.Vector3(ex, ey, ez).addScaledVector(d, 40), vd = far.sub(tmpO).normalize();
-      addProj(`m${me.seq + 1}`, e, tmpO.x, tmpO.y, tmpO.z, vd.x, vd.y, vd.z); fx.muzzle(e, tmpO.x, tmpO.y, tmpO.z, vd); sfx.bolt(e, 1);
+      addProj(`m${me.seq + 1}`, e, tmpO.x, tmpO.y, tmpO.z, vd.x, vd.y, vd.z); fx.muzzle(e, tmpO.x, tmpO.y, tmpO.z, vd, true); sfx.bolt(e, 1);
       net.send({ t: 'atk', k: 'bolt', e, x: b.x, y: b.y, z: b.z, yaw: ay, pitch: ap, s: ++me.seq });
     }
     if (input.take('spell') && started) {
@@ -642,7 +642,7 @@ function play(dt: number, now: number) {
       else if (now < (me.cd[e + ':spell'] ?? 0)) { sfx.denied(); pulse('#spells .slot.on'); }
       else {
         me.cd[e + ':spell'] = now + D.spell.cd * H.cd * 1000; vm?.cast('spell'); meAv?.cast('spell'); sfx.spell(e, 1);
-        if (e !== 'feu') { if (prefs.fps && vm) vm.tip(tmpO); else if (meAv) meAv.tip(tmpO); fx.rune(tmpO.x, tmpO.y, tmpO.z, .55, glowOf(e, 2.5), 200, { small: true, normal: fwd(ay, ap) }); }
+        if (e !== 'feu') { if (prefs.fps && vm) vm.tip(tmpO); else if (meAv) meAv.tip(tmpO); { const dd = fwd(ay, ap); fx.rune(tmpO.x + dd.x * 3, tmpO.y + dd.y * 3, tmpO.z + dd.z * 3, .8, glowOf(e, 1.3), 200, { small: true, normal: dd }); } }
         net.send({ t: 'atk', k: 'spell', e, x: b.x, y: b.y, z: b.z, yaw: ay, pitch: ap, s: ++me.seq });
       }
     }
