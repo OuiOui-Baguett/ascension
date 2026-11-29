@@ -20,7 +20,7 @@ export const pctColor = (p: number, hp = 100) => {
 };
 const std = (color: THREE.ColorRepresentation, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: .8, ...o });
 const glowM = (e: ElemId, k = 4) => new THREE.MeshBasicMaterial({ color: new THREE.Color(ELEMS[e].color).multiplyScalar(k), toneMapped: false });
-const gemM = (e: ElemId) => { const c = new THREE.Color(ELEMS[e].color); return new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.3, roughness: .15, metalness: .2, flatShading: true }); };
+const gemM = (e: ElemId) => { const c = new THREE.Color(ELEMS[e].color); return new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.3, roughness: .45, metalness: .2, flatShading: true }); };
 const GLOW_TEX = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!; const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.25, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
 const glowSprite = (s: number) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: new THREE.Color(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(s); return sp; };
 
@@ -185,7 +185,7 @@ export class HeroAvatar {
       if (/Hit|Jump_Start|Jump_Land|Shoot|Chop|Throw|Spellcast_Raise|Cheer|Death|Dodge/.test(n)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     }
     this.play('Idle', 0);
-    this.ice = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 1), new THREE.MeshStandardMaterial({ color: '#bfefff', roughness: .05, transparent: true, opacity: .55, emissive: new THREE.Color('#2a8cc0'), emissiveIntensity: .5, flatShading: true }));
+    this.ice = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 1), new THREE.MeshStandardMaterial({ color: '#bfefff', roughness: .4, transparent: true, opacity: .55, emissive: new THREE.Color('#2a8cc0'), emissiveIntensity: .5, flatShading: true }));
     this.ice.scale.set(.75, 1.15, .75); this.ice.position.y = .95; this.ice.visible = false; this.root.add(this.ice);
     this.shield = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(.7, .9, 1.2), transparent: true, opacity: .12, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.shield.position.y = .95; this.shield.visible = false; this.root.add(this.shield);

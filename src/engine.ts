@@ -4,12 +4,25 @@
 // sans jamais descendre sous un plancher net (avant : on tombait à une image pixelisée).
 // ============================================================
 import * as THREE from 'three';
-import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
+import { Effect, EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
 
 export type Quality = 'high' | 'medium' | 'low';
 export const TOUCH = matchMedia('(pointer: coarse)').matches;
 const qp = new URLSearchParams(location.search).get('quality');
 
+/** Garde-fou anti écran blanc : un reflet de soleil sur une facette lisse ou un empilement d'effets
+ *  peut dépasser la limite du tampon (65504) ou produire un pixel invalide (NaN/Inf) ; le halo du
+ *  post-process l'étale alors sur tout l'écran. On remet chaque pixel dans une plage saine AVANT le halo. */
+class ClampHDR extends Effect {
+  constructor() {
+    super('ClampHDR', `void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+      vec3 c = inputColor.rgb;
+      if (any(isnan(c)) || any(isinf(c))) c = vec3(0.);
+      c = max(c, vec3(0.)); float m = max(c.r, max(c.g, c.b)); if (m > 8.) c *= 8. / m;
+      outputColor = vec4(c, inputColor.a);
+    }`);
+  }
+}
 export class Engine {
   renderer: THREE.WebGLRenderer; composer!: EffectComposer; quality: Quality; ao: any = null;
   ratio: number; private maxRatio: number; private minRatio: number;
@@ -31,6 +44,7 @@ export class Engine {
     const msaa = !TOUCH && this.quality !== 'low' ? 4 : 0;
     this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: msaa });
     this.composer.addPass(new RenderPass(scene, camera));
+    this.composer.addPass(new EffectPass(camera, new ClampHDR()));
 
     // seul ce qui dépasse 1 (sorts, flammes, éclats) s'illumine : le décor reste net et coloré
     const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.15, luminanceSmoothing: .3, intensity: .85, radius: .65, resolutionScale: TOUCH ? .5 : 1 } as any);

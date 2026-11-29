@@ -53,7 +53,7 @@ export const M = {
   stone: std('#ffffff', { map: stoneBlockTex }), stoneMoss: std('#ffffff', { map: stoneBlockTex.clone() }), plank: std('#ffffff', { map: plankTex }),
   wood: std('#6f4a2a'), woodDark: std('#4a2f1a'), iron: std('#3b3a3f', { metalness: .6, roughness: .45 }), gold: std('#d9ae52', { metalness: .7, roughness: .35 }),
   cloth: std('#ffffff', { map: clothTex, side: THREE.DoubleSide }), tent: std('#ffffff', { map: tentTex, side: THREE.DoubleSide }),
-  glass: std('#8fc6e6', { roughness: .15, metalness: .2, emissive: new THREE.Color('#2a4a66'), emissiveIntensity: .3 }), sail: std('#f1ead8', { side: THREE.DoubleSide }),
+  glass: std('#8fc6e6', { roughness: .4, metalness: .2, emissive: new THREE.Color('#2a4a66'), emissiveIntensity: .3 }), sail: std('#f1ead8', { side: THREE.DoubleSide }),
 };
 
 const PALE = [std('#cdbfab'), std('#b9a994'), std('#dccfbc')];
@@ -151,7 +151,7 @@ export function structure(s: Solid, anim: ((t: number, dt: number) => void)[]): 
       case 'puits': {
         const pr = [[.85, 0], [.85, .9], [.62, .9], [.62, 0]].map(([r, y]) => new THREE.Vector2(r, y));
         const w = new THREE.Mesh(new THREE.LatheGeometry(pr, 18), M.stone); w.position.set(s.x, g0 - .05, s.z); g.add(w);
-        const water = new THREE.Mesh(new THREE.CircleGeometry(.62, 16), std('#2f6f8a', { roughness: .1 })); water.rotation.x = -Math.PI / 2; water.position.set(s.x, g0 + .45, s.z); g.add(water);
+        const water = new THREE.Mesh(new THREE.CircleGeometry(.62, 16), std('#2f6f8a', { roughness: .35 })); water.rotation.x = -Math.PI / 2; water.position.set(s.x, g0 + .45, s.z); g.add(water);
         for (const ox of [-.7, .7]) { const p = box(.12, 1.9, .12, M.wood, s.x + ox, g0 + .95, s.z); g.add(p); }
         const r = gable(1.9, 1.4, .6, M.roofRed); r.position.set(s.x, g0 + 1.85, s.z); g.add(r);
         const crank = cylM(.05, .05, 1.5, M.wood, 6); crank.rotation.z = Math.PI / 2; crank.position.set(s.x, g0 + 1.45, s.z); g.add(crank);

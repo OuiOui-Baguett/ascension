@@ -199,7 +199,7 @@ export function buildCity(scene: THREE.Scene, kit: Kit, tex: (n: string, rep?: n
     const stone = new THREE.MeshStandardMaterial({ map: tex('tex/rock.jpg', 2), color: '#cfc6b8', roughness: .85 });
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(FOUNTAIN.r, FOUNTAIN.r + .15, .75, 40, 1, true), stone); basin.position.y = y0 + .38;
     const rim = new THREE.Mesh(new THREE.TorusGeometry(FOUNTAIN.r, .16, 10, 48), stone); rim.rotation.x = Math.PI / 2; rim.position.y = y0 + .76;
-    const water = new THREE.Mesh(new THREE.CircleGeometry(FOUNTAIN.r - .05, 40), new THREE.MeshStandardMaterial({ color: '#4fb8d8', roughness: .05, metalness: .1, transparent: true, opacity: .85 }));
+    const water = new THREE.Mesh(new THREE.CircleGeometry(FOUNTAIN.r - .05, 40), new THREE.MeshStandardMaterial({ color: '#4fb8d8', roughness: .35, metalness: .1, transparent: true, opacity: .85 }));
     water.rotation.x = -Math.PI / 2; water.position.y = y0 + .62;
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.32, .45, 1.9, 16), stone); pillar.position.y = y0 + 1;
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1, .35, .35, 28), stone); bowl.position.y = y0 + 1.95;

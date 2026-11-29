@@ -392,7 +392,7 @@ export class FX {
   }
   /** Éclats de glace qui jaillissent puis fondent. */
   private shards(x: number, y: number, z: number, n: number, s: number) {
-    const mat = new THREE.MeshStandardMaterial({ color: '#cff4ff', roughness: .05, emissive: new THREE.Color('#5bc8f0'), emissiveIntensity: .9, transparent: true, opacity: .9 });
+    const mat = new THREE.MeshStandardMaterial({ color: '#cff4ff', roughness: .4, emissive: new THREE.Color('#5bc8f0'), emissiveIntensity: .9, transparent: true, opacity: .9 });
     const g = new THREE.OctahedronGeometry(.16, 0), grp = new THREE.Group(), parts: { m: THREE.Mesh; v: THREE.Vector3 }[] = [];
     for (let i = 0; i < n; i++) { const m = new THREE.Mesh(g, mat); m.scale.set(.6, 2.2, .6).multiplyScalar(s * (.6 + rnd() * .6)); m.position.set(x, y, z); grp.add(m); parts.push({ m, v: new THREE.Vector3(rnd() - .5, rnd() * .9, rnd() - .5).normalize().multiplyScalar(5 + rnd() * 4) }); }
     this.timed(grp, .8, (u, dt) => { for (const p of parts) { p.v.y -= 18 * dt; p.m.position.addScaledVector(p.v, dt); p.m.lookAt(p.m.position.clone().add(p.v)); p.m.rotateX(Math.PI / 2); } mat.opacity = .9 * (1 - u); }, () => mat.dispose());
@@ -454,7 +454,7 @@ export class FX {
     this.light(x, y + 2, z, C(2, 3, 4), 40, r * 3, .7);
     this.scorch(x, z, r * 1.1, true);
     // une éruption de cristaux de glace, plus hauts au centre
-    const grp = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: '#d8f6ff', roughness: .05, metalness: .1, transparent: true, opacity: .9, emissive: new THREE.Color('#47b4e6'), emissiveIntensity: .8, flatShading: true });
+    const grp = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: '#d8f6ff', roughness: .4, metalness: .1, transparent: true, opacity: .9, emissive: new THREE.Color('#47b4e6'), emissiveIntensity: .8, flatShading: true });
     const geo = new THREE.CylinderGeometry(0, .5, 1, 6, 1); geo.translate(0, .5, 0);
     const spikes: { m: THREE.Mesh; h: number; d: number }[] = [];
     for (let i = 0; i < 70; i++) {
