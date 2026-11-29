@@ -57,6 +57,12 @@ function staffGeo(len: number) {
 const crystalGeo = (() => { const g = new THREE.OctahedronGeometry(.1, 0); g.scale(.8, 1.6, .8); return g; })();
 
 
+/** L'arme en main est à 50 cm de l'œil : quelle que soit la lumière (feu au sol, explosion, torche),
+ *  elle ne doit jamais devenir plus claire que ce plafond, sinon elle « brûle » l'image (écran blanc). */
+function capLight(m: THREE.Material, lim: number) {
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(${lim.toFixed(2)}));`); };
+  m.customProgramCacheKey = () => 'cap' + lim;
+}
 export class Viewmodel {
   group = new THREE.Group(); private staff = new THREE.Group(); private crystal: THREE.Mesh; private core: THREE.Mesh; private halo: THREE.Mesh; private motes: THREE.Mesh[] = [];
   private t = 0; private kick = 0; private pop = 0; private col = new THREE.Color(); private target = new THREE.Color(); private bobX = 0; private bobY = 0;
@@ -92,7 +98,7 @@ export class Viewmodel {
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(.085, .015, 6, 14), std('#e8c46a', { metalness: .6, roughness: .4 })); cuff.position.set(.05, .43 + dy, .1); cuff.rotation.set(.9 + Math.PI / 2, 0, -.5); this.staff.add(cuff);
     this.staff.position.set(.52, this.baseY, -.95); this.staff.rotation.set(-.1, .2, .1);
     this.group.add(this.staff);
-    this.group.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) { m.depthTest = true; } o.renderOrder = 5; o.frustumCulled = false; });
+    this.group.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) { m.depthTest = true; if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) capLight(m, o === this.crystal ? 2.2 : 1); } o.renderOrder = 5; o.frustumCulled = false; });
     camera.add(this.group);
     this.setSlot(0, true);
   }

@@ -208,7 +208,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .18, sIce);')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           float fl = .65 + .35 * sin(uT * 9. + nn2 * 20.);
-          totalEmissiveRadiance += vec3(3.2, .9, .18) * sFire * fl * smoothstep(.45, .8, nn2 + .25) + vec3(.9, .2, .03) * sBurnt * smoothstep(.75, .95, nn2) * st.r * 2.;`);
+          totalEmissiveRadiance += vec3(1.7, .5, .1) * (.3 + .7 * smoothstep(3., 11., length(vViewPosition))) * sFire * fl * smoothstep(.45, .8, nn2 + .25) + vec3(.9, .2, .03) * sBurnt * smoothstep(.75, .95, nn2) * st.r * 2.;`);
     };
     anim.push(t => { fu.uT.value = t; });
     const ground = new THREE.Mesh(geo, mat); ground.receiveShadow = true; ground.userData.dyn = true; scene.add(ground);
@@ -521,7 +521,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
       for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, .9, 6), bark2); l.rotation.set(Math.PI / 2 - .25, i * 2.1, 0); l.position.set(s.x, g + .15, s.z); grp.add(l); }
       const light = new THREE.PointLight('#ff8a3c', 4, 9, 1.6); light.position.set(s.x, g + .9, s.z); scene.add(light);
       anim.push((t, dt) => {
-        light.intensity = 4 + Math.sin(t * 23) * .7 + Math.sin(t * 7) * .4;
+        light.intensity = (4 + Math.sin(t * 23) * .7 + Math.sin(t * 7) * .4) * THREE.MathUtils.smoothstep(camP.distanceTo(light.position), 1.5, 5);
         for (let k = 0; k < (high ? 3 : 1); k++) if (rnd() < dt * 40) P.glow.add({ x: s.x + (rnd() - .5) * .45, y: g + .25, z: s.z + (rnd() - .5) * .45, vx: (rnd() - .5) * .3, vy: 1.2 + rnd() * 1.2, vz: (rnd() - .5) * .3, life: .45 + rnd() * .35, s0: .5, s1: .12, c0: C(4, 2.2, .6), c1: C(1.4, .25, .04), drag: 1.5 });
       });
     } else return;
@@ -716,9 +716,11 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
       if (rnd() < dt * 1.3 * near && P.soft.count < P.soft.max * .7) P.soft.add({ x: x + (rnd() - .5), y: y + 1, z: z + (rnd() - .5), vx: .3 + (rnd() - .5) * .5, vy: 1 + rnd(), vz: .2 + (rnd() - .5) * .5, life: 2.5 + rnd() * 1.5, s0: .7, s1: 2.6, c0: smokeC0, c1: smokeC1, a0: .38, a1: 0, drag: .4 });
       if (rnd() < dt * 1.8 * near) P.glow.add({ x: x + (rnd() - .5), y: y + .3, z: z + (rnd() - .5), vx: (rnd() - .5) * 1.5, vy: 2 + rnd() * 2.5, vz: (rnd() - .5) * 1.5, life: 1 + rnd(), s0: .09, s1: .04, c0: ember, c1: fireC1, drag: .8, grav: -.3, shape: 1 });
     }
-    if (lw > 0) { fireLight.position.set(lx / lw, 1.5, lz / lw); fireLight.intensity += (Math.min(18, lw * 9) * (.85 + Math.sin(t * 19) * .15) - fireLight.intensity) * Math.min(1, dt * 6); }
+    // lumière des flammes au sol : jamais collée au joueur (sinon le sol à ses pieds et son arme
+    // dépassent largement le seuil du halo et tout l'écran vire au blanc-orangé)
+    if (lw > 0) { fireLight.position.set(lx / lw, 1.5, lz / lw); const kc = THREE.MathUtils.smoothstep(Math.hypot(lx / lw - camP.x, lz / lw - camP.z), 3, 10); fireLight.intensity += (Math.min(6, lw * 3) * kc * (.85 + Math.sin(t * 19) * .15) - fireLight.intensity) * Math.min(1, dt * 6); }
     else fireLight.intensity *= Math.exp(-dt * 4);
-    fireLight.position.y = Math.max(0, terrainH(fireLight.position.x, fireLight.position.z)) + 1.5;
+    fireLight.position.y = Math.max(0, terrainH(fireLight.position.x, fireLight.position.z)) + 3;
     // éclats de givre
     let fz = 0;
     for (const i of frozen) {
