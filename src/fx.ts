@@ -99,8 +99,8 @@ class Trail {
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
       uniforms: { c: { value: color }, a: { value: 1 } },
-      vertexShader: 'attribute float aT; attribute float aS; varying float vT; varying float vS; void main(){ vT = aT; vS = aS; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: 'uniform vec3 c; uniform float a; varying float vT; varying float vS; void main(){ float k = pow(1. - vT, 1.6) * pow(1. - abs(vS), .7) * a; gl_FragColor = vec4(mix(c, vec3(3.), (1. - abs(vS)) * (1. - vT) * .35) * k, k); }',
+      vertexShader: 'attribute float aT; attribute float aS; varying float vT; varying float vS; varying float vZ; void main(){ vT = aT; vS = aS; vec4 mv = modelViewMatrix * vec4(position, 1.); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform vec3 c; uniform float a; varying float vT; varying float vS; varying float vZ; void main(){ float k = pow(1. - vT, 1.6) * pow(1. - abs(vS), .7) * a * smoothstep(.6, 3., vZ); gl_FragColor = vec4(mix(c, vec3(3.), (1. - abs(vS)) * (1. - vT) * .35) * k, k); }',
     }));
     this.mesh.frustumCulled = false; scene.add(this.mesh);
   }
@@ -160,7 +160,8 @@ export class FX {
     let s = tag ? this.lights.find(q => q.tag === tag) : undefined;
     if (!s) s = this.lights.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b));
     s.l.position.set(x, y, z); s.l.color.copy(color).multiplyScalar(1 / Math.max(color.r, color.g, color.b, 1)); s.l.distance = dist;
-    s.i0 = intensity; s.t = 0; s.life = life; s.tag = tag;
+    // intensités volontairement modérées : un flash trop fort sature l'écran (écran blanc)
+    s.i0 = Math.min(14, intensity * .3); s.t = 0; s.life = life; s.tag = tag;
   }
 
   // ---------- briques ----------
@@ -185,12 +186,12 @@ export class FX {
   }
   flash(x: number, y: number, z: number, r: number, color: THREE.Color, life = .25) {
     const m = sprite(color.clone().multiplyScalar(.6), r * 2); m.position.set(x, y, z);
-    this.timed(m, life, u => { m.scale.setScalar(r * 2.4 * (.4 + u * .8)); m.material.opacity = (1 - u) * (1 - u); });
+    this.timed(m, life, u => { m.scale.setScalar(r * 2.4 * (.4 + u * .8)); const dc = this.camP.distanceTo(m.position); m.material.opacity = (1 - u) * (1 - u) * THREE.MathUtils.clamp((dc - r * .8) / (r * 2), 0, 1); });
   }
   /** Sphère de choc qui grandit (souffle visible). */
   shock(x: number, y: number, z: number, r: number, color: THREE.Color, life = .6) {
     const mat = shellMat(color.clone()), m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), mat); m.position.set(x, y, z);
-    this.timed(m, life, u => { m.scale.setScalar(.3 + r * (1 - Math.pow(1 - u, 3))); mat.uniforms.a.value = (1 - u) * 1.2; }, () => mat.dispose());
+    this.timed(m, life, u => { m.scale.setScalar(.3 + r * (1 - Math.pow(1 - u, 3))); const k = this.camP.distanceTo(m.position) / m.scale.x; mat.uniforms.a.value = (1 - u) * .9 * THREE.MathUtils.smoothstep(k, .85, 1.4); }, () => mat.dispose());
   }
   /** Marque au sol qui s'efface lentement. */
   scorch(x: number, z: number, r: number, frost = false) {
@@ -226,7 +227,7 @@ export class FX {
   // ---------- lancer un sort de base : éclair au bout de la main ----------
   muzzle(e: ElemId, x: number, y: number, z: number, d: THREE.Vector3) {
     const [c0, c1] = HUE[e];
-    this.flash(x, y, z, .7, c0, .16);
+    this.flash(x, y, z, .5, c0.clone().multiplyScalar(.4), .14);
     this.ring(x + d.x * .3, y + d.y * .3, z + d.z * .3, 1.1, c1, .22, d);
     this.rune(x + d.x * .25, y + d.y * .25, z + d.z * .25, .55, c1.clone().multiplyScalar(1.2), 60, { small: true, normal: d, spin: 8, hold: .14 });
     for (let i = 0; i < 12; i++) {
@@ -466,7 +467,7 @@ export class FX {
     this.scorch(x, z, r * 1.3);
     const mat = energyMat(C(4.2, 2.6, .9), C(2.4, .5, .05)), ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), mat);
     ball.position.set(x, y + 1, z);
-    this.timed(ball, 1.3, u => { ball.scale.setScalar(r * (.35 + Math.pow(u, .35) * 1.05)); mat.uniforms.t.value = u * 3; mat.uniforms.a.value = Math.pow(1 - u, 1.5); ball.position.y = y + 1 + u * 3.5; }, () => mat.dispose());
+    this.timed(ball, 1.3, u => { ball.scale.setScalar(r * (.35 + Math.pow(u, .35) * 1.05)); mat.uniforms.t.value = u * 3; const k = this.camP.distanceTo(ball.position) / ball.scale.x; mat.uniforms.a.value = Math.pow(1 - u, 1.5) * THREE.MathUtils.smoothstep(k, .9, 1.5); ball.position.y = y + 1 + u * 3.5; }, () => mat.dispose());
     // colonne et chapeau de fumée
     for (let i = 0; i < 70; i++) {
       const h = rnd(), a = rnd() * 6.28, rr = (h > .7 ? r * 1.1 : r * .35) * Math.sqrt(rnd());
@@ -568,7 +569,9 @@ export class FX {
       grp.position.set(p.x, gy, p.z);
       fireK += ((e.fire ? 1 : 0) - fireK) * Math.min(1, dt * 3);
       const tt = now / 1000;
-      for (const m of mats) { m.uniforms.t.value = tt; m.uniforms.fire.value = fireK; m.uniforms.a.value = born * Math.max(0, end); }
+      // caméra dans l'entonnoir : on l'estompe pour ne pas aveugler
+      const near = THREE.MathUtils.smoothstep(Math.hypot(this.camP.x - p.x, this.camP.z - p.z), R * .9, R * 2.6);
+      for (const m of mats) { m.uniforms.t.value = tt; m.uniforms.fire.value = fireK; m.uniforms.a.value = born * Math.max(0, end) * (.15 + near * .85); }
       skirtMat.uniforms.t.value = tt; skirtMat.uniforms.a.value = born * Math.max(0, end); skirtMat.uniforms.fire.value = fireK;
       grp.scale.set(.6 + born * .4, born, .6 + born * .4);
       layers.forEach((m, i) => { m.rotation.y += dt * (3 + i * 1.6); });
@@ -616,7 +619,7 @@ export class FX {
       const alive = now >= e.t0; grp.visible = alive; if (!alive) return;
       born = Math.min(1, born + dt * 3);
       const end = e.t0 + e.life - now, sc = born * (1 + Math.sin(now / 90) * .04) * (end < 300 ? Math.max(.1, end / 300) : 1) * (1 + Math.min(1, (now - e.t0) / e.life) * .4);
-      grp.scale.setScalar(sc);
+      grp.scale.setScalar(sc); grp.visible = this.camP.distanceTo(grp.position) > 2.2 * sc;
       diskMat.uniforms.t.value = now / 1000; disk.rotation.z += dt * 2; disk2.rotation.z -= dt * 1.4;
       for (let i = 0; i < 6; i++) {
         const a = rnd() * 6.28, rr = 7 + rnd() * 8, y = (rnd() - .5) * 4;

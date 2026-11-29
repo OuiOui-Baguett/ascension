@@ -33,7 +33,7 @@ export class Engine {
     this.composer.addPass(new RenderPass(scene, camera));
 
     // seul ce qui dépasse 1 (sorts, flammes, éclats) s'illumine : le décor reste net et coloré
-    const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: .3, intensity: 1.05, radius: .65, resolutionScale: TOUCH ? .5 : 1 } as any);
+    const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.15, luminanceSmoothing: .3, intensity: .85, radius: .65, resolutionScale: TOUCH ? .5 : 1 } as any);
     this.composer.addPass(new EffectPass(camera, bloom, new HueSaturationEffect({ saturation: .24 }), new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }), new BrightnessContrastEffect({ contrast: .07 }),
       new VignetteEffect({ darkness: .32, offset: .3 }), ...(msaa ? [] : [new SMAAEffect({ preset: TOUCH ? SMAAPreset.LOW : SMAAPreset.HIGH })])));
     this.resize();

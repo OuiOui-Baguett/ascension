@@ -3,15 +3,15 @@
 // enregistrés dans le navigateur. Téléphone : pouce gauche = joystick, glisser à
 // droite = regarder, boutons à droite.
 // ============================================================
-export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'dash' | 'bolt' | 'spell' | 'swap' | 'slot1' | 'slot2' | 'view';
+export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'dash' | 'bolt' | 'spell' | 'swap' | 'slot1' | 'slot2';
 export const ACTIONS: [Action, string][] = [
   ['forward', 'Avancer'], ['back', 'Reculer'], ['left', 'Aller à gauche'], ['right', 'Aller à droite'], ['jump', 'Sauter (2 fois en l\'air)'], ['dash', 'Esquive'],
-  ['bolt', 'Sort de base'], ['spell', 'Grand sort'], ['swap', 'Changer d\'élément'], ['slot1', 'Élément 1'], ['slot2', 'Élément 2'], ['view', 'Vue à la 3e / 1re personne'],
+  ['bolt', 'Sort de base'], ['spell', 'Grand sort'], ['swap', 'Changer d\'élément'], ['slot1', 'Élément 1'], ['slot2', 'Élément 2'],
 ];
 /** Codes physiques : « KeyW » est la touche Z sur un clavier AZERTY, W sur un QWERTY. */
 export const DEFAULT_BINDS: Record<Action, string[]> = {
   forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], jump: ['Space'], dash: ['ShiftLeft'],
-  bolt: ['Mouse0'], spell: ['Mouse2', 'KeyE'], swap: ['Wheel', 'KeyF'], slot1: ['Digit1'], slot2: ['Digit2'], view: ['KeyV'],
+  bolt: ['Mouse0'], spell: ['Mouse2', 'KeyE'], swap: ['Wheel', 'KeyF'], slot1: ['Digit1'], slot2: ['Digit2'],
 };
 const NAMES: Record<string, string> = {
   Space: 'Espace', ShiftLeft: 'Maj gauche', ShiftRight: 'Maj droite', ControlLeft: 'Ctrl gauche', ControlRight: 'Ctrl droite', AltLeft: 'Alt', AltRight: 'Alt Gr',

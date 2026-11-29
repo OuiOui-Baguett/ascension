@@ -40,6 +40,13 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, .08, 1000);
 scene.add(camera);
 const engine = new Engine(canvas, scene, camera);
+// le ciel (HDRI CC0, Poly Haven) éclaire aussi le décor : reflets et lumière ambiante teintés par le ciel
+new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'tex/sky.jpg', t => {
+  t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+  const pm = new THREE.PMREMGenerator(engine.renderer); scene.environment = pm.fromEquirectangular(t).texture; scene.environmentIntensity = .75; pm.dispose();
+});
+// jeu à la première personne
+prefs.fps = true;
 const P = makeParticles(scene, engine.quality === 'high');
 // l'éclairage « animé » est en place avant le premier rendu ; les modèles (kits CC0) se chargent avant de construire la carte
 if (!params.has('notoon')) installToon();
@@ -129,9 +136,8 @@ function renderHeroes() {
     box.innerHTML = HERO_IDS.map(h => `<button data-hero="${h}" class="${h === myHero ? 'on' : ''}" title="${HEROES[h].name}, ${HEROES[h].role.toLowerCase()}"><canvas width="180" height="210"></canvas><b>${HEROES[h].name}</b></button>`).join('');
     box.querySelectorAll<HTMLElement>('[data-hero]').forEach(b => { b.onclick = () => pickHero(b.dataset.hero as HeroId); drawPortrait(b.querySelector('canvas')!, b.dataset.hero as HeroId); });
   });
-  const H = HEROES[myHero], bar = (n: number) => `<i style="--n:${n}"></i>`;
-  $('.hero-card').innerHTML = `<span class="role">${H.role}</span><h2>${H.name}</h2><p>${H.pitch}</p><span class="perk">${H.perk}</span>
-    <div class="bars"><span>Vitesse</span>${bar(H.bars.vit)}<span>Résistance</span>${bar(H.bars.res)}<span>Puissance</span>${bar(H.bars.pui)}<span>Agilité</span>${bar(H.bars.agi)}</div>`;
+  const H = HEROES[myHero];
+  $('.hero-card').innerHTML = `<span class="role">${H.role}</span><h2>${H.name}</h2><p>${H.pitch}</p><span class="perk">Skin : ne change rien au combat</span>`;
 }
 /** Les portraits sont copiés de canvas en canvas (aucune image en data: dans la page). */
 function drawPortrait(c: HTMLCanvasElement, h: HeroId) { const p = PORTRAIT[h]; const x = c.getContext('2d'); if (p && x) { x.clearRect(0, 0, c.width, c.height); x.drawImage(p, 0, 0, c.width, c.height); } }
@@ -235,7 +241,7 @@ $('#join').onclick = () => { begin(); const c = ($('#code') as HTMLInputElement)
 $('#snd').onclick = () => { setMuted(!isMuted()); $('#snd').textContent = isMuted() ? 'Son coupé' : 'Son activé'; };
 function renderKeys() {
   const k = (a: Action) => input.binds[a].map(c => `<kbd>${esc(keyLabelOf(c))}</kbd>`).join(' ') || '<kbd>—</kbd>';
-  $('#l-keys').innerHTML = `<b>Commandes · <button id="l-set" class="link">modifier</button></b><span>${k('forward')}${k('left')}${k('back')}${k('right')}</span><span>bouger</span><span>${k('bolt')}</span><span>sort de base</span><span>${k('spell')}</span><span>grand sort</span><span>${k('swap')}</span><span>changer d'élément</span><span>${k('jump')}</span><span>sauter</span><span>${k('dash')}</span><span>esquive</span><span>${k('view')}</span><span>vue 1re / 3e personne</span>`;
+  $('#l-keys').innerHTML = `<b>Commandes · <button id="l-set" class="link">modifier</button></b><span>${k('forward')}${k('left')}${k('back')}${k('right')}</span><span>bouger</span><span>${k('bolt')}</span><span>sort de base</span><span>${k('spell')}</span><span>grand sort</span><span>${k('swap')}</span><span>changer d'élément</span><span>${k('jump')}</span><span>sauter</span><span>${k('dash')}</span><span>esquive</span>`;
   $('#l-set').onclick = () => openSettings();
 }
 initSettings(input, renderKeys);
@@ -298,8 +304,8 @@ function setupMatch(m: Extract<ServerMsg, { t: 'start' }>) {
   const mine = m.players.find(p => p.id === net.id);
   me.color = mine?.color ?? 0; me.team = mine?.team ?? -1; me.el = mine?.el ?? myEl; me.slot = 0; me.hero = mine?.hero ?? myHero;
   for (const o of others.values()) o.m?.setAlly(o.info.team === me.team);
-  vm = new Viewmodel(camera, me.color, me.el);
-  meAv = kit ? new HeroAvatar(scene, net.name, me.color, me.el, me.hero, { label: false }) : null;
+  vm = new Viewmodel(camera, me.color, me.el, kit?.weapons[HEROES[me.hero].weapon], HEROES[me.hero].weapon);
+  meAv = null;
   me.body = newBody(m.spawn.x, m.spawn.y, m.spawn.z); me.yaw = m.spawn.yaw; me.pitch = -.12;
   me.alive = true; me.out = false; me.pct = 0; me.lives = m.lives; me.maxLives = m.lives; me.cd = {};
   me.startAt = performance.now() + m.at; me.count = -1;
@@ -588,7 +594,6 @@ function play(dt: number, now: number) {
     else { center('Go !', '', 900); sfx.beep(true); }
   }
   $('#pause').classList.toggle('hidden', input.touch || !!document.pointerLockElement || !me.alive || settingsOpen());
-  if (input.take('view')) { prefs.fps = !prefs.fps; savePrefs(); toast(prefs.fps ? 'Vue à la première personne' : 'Vue à la troisième personne'); }
 
   const b = me.body, H = HEROES[me.hero];
   if (me.alive) {

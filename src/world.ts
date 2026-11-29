@@ -88,39 +88,17 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
     return t;
   };
   const anim: ((t: number, dt: number) => void)[] = [];
-  const HORIZON = new THREE.Color('#cfdcef');
+  const HORIZON = new THREE.Color('#bfc4d2');
   scene.background = HORIZON.clone();
-  scene.fog = new THREE.Fog(HORIZON, 70, 430);
-  const SUN = new THREE.Vector3(.5, .58, .42).normalize();
+  scene.fog = new THREE.Fog(HORIZON, 90, 520);
+  const SUN = new THREE.Vector3(.553, .743, .376).normalize();
 
-  // ---------- ciel : dégradé, soleil, nuages qui dérivent ----------
-  const skyU = { t: { value: 0 }, sun: { value: SUN } };
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(450, 48, 24), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
-    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-    fragmentShader: `uniform vec3 sun; uniform float t; varying vec3 vD; ${GLSL_NOISE}
-      void main(){
-        vec3 d = normalize(vD); float h = max(d.y, 0.);
-        vec3 c = mix(vec3(.83,.86,.96), vec3(.27,.5,.9), pow(h, .55));
-        c = mix(c, vec3(.98,.82,.86), (1. - smoothstep(0., .25, h)) * .25 * (1. - max(dot(d, sun), 0.)));
-        float s = max(dot(d, sun), 0.);
-        c += vec3(1.,.86,.6) * (pow(s, 8.) * .25 + pow(s, 60.) * .5) + vec3(1.2,1.1,.9) * smoothstep(.9986, .9992, s) * 3.;
-        // nuages en coton, plus denses vers l'horizon
-        vec2 uv = d.xz / (d.y + .12) * .9 + vec2(t * .004, t * .0015);
-        float n = fbm(uv * 1.4), n2 = fbm(uv * 1.4 + vec2(.18, .25));
-        float cl = smoothstep(.48, .78, n) * smoothstep(.0, .18, d.y);
-        vec3 cc = mix(vec3(.72,.76,.86), vec3(1.05,1.02,.98), clamp((n - n2) * 4. + .6, 0., 1.));
-        cc += vec3(1.,.8,.55) * pow(s, 6.) * .3;
-        c = mix(c, cc, cl * .92);
-        if (d.y < 0.) c = vec3(.81,.86,.94);
-        gl_FragColor = vec4(c, 1.);
-      }`,
-  }));
-  sky.userData.dyn = true; scene.add(sky);
-  anim.push(t => { skyU.t.value = t; });
+  // ---------- ciel : une vraie photo de ciel (HDRI CC0, Poly Haven), soleil aligné sur la lumière ----------
+  const skyTex = tex('tex/sky.jpg'); skyTex.mapping = THREE.EquirectangularReflectionMapping; skyTex.wrapS = THREE.ClampToEdgeWrapping; skyTex.repeat.set(1, 1);
+  scene.background = skyTex; scene.backgroundIntensity = 1;
 
   // ---------- lumières ----------
-  scene.add(new THREE.HemisphereLight('#bfe3ff', '#8a7a52', 1.15));
+  scene.add(new THREE.HemisphereLight('#cfe6ff', '#8a7a52', .7));
   const sun = new THREE.DirectionalLight('#fff0d8', 2.7);
   sun.castShadow = quality !== 'low';
   const sm = high ? 4096 : 2048;

@@ -16,6 +16,7 @@ export const VILLAGE = ['Wall_Plaster_Straight', 'Wall_Plaster_Window_Wide_Round
   'Roof_RoundTiles_8x8', 'Roof_RoundTiles_8x10', 'Roof_RoundTiles_8x12', 'Roof_RoundTiles_8x14', 'Roof_Front_Brick8', 'Floor_WoodDark', 'Floor_Brick', 'WindowShutters_Wide_Round_Open',
   'WindowShutters_Thin_Round_Open', 'Window_Thin_Round1', 'Prop_MetalFence_Ornament', 'Prop_Chimney2', 'Balcony_Cross_Straight', 'Corner_ExteriorWide_Brick', 'Wall_Plaster_Straight_Base'];
 export const HERO_MODELS = ['Knight', 'Barbarian', 'Mage', 'Rogue', 'Rogue_Hooded'];
+export const WEAPONS = ['w_staff', 'w_sword', 'w_axe', 'w_dagger', 'w_crossbow'];
 export const PROPS = ['Stall_Empty', 'Stall_Cart_Empty', 'Barrel', 'Barrel_Apples', 'Crate_Wooden', 'Chest_Wood', 'Bench', 'Cauldron', 'Anvil', 'FarmCrate_Apple', 'FarmCrate_Carrot',
   'WeaponStand', 'Dummy', 'Lantern_Wall', 'Bucket_Wooden_1', 'Pot_1', 'Vase_2', 'Table_Large', 'Stool', 'Banner_1_Cloth', 'Torch_Metal'];
 
@@ -25,6 +26,8 @@ export interface Kit {
   /** le modèle d'origine (pour l'instanciation) */
   raw(name: string): THREE.Group;
   heroes: Record<string, GLTF>; anims: THREE.AnimationClip[];
+  /** armes vues en main à la 1re personne */
+  weapons: Record<string, THREE.Object3D>;
   /** fichiers qui n'ont pas pu être chargés (affichés à l'écran pour comprendre) */
   failed: string[];
 }
@@ -68,12 +71,13 @@ export async function loadKit(progress: (k: number) => void): Promise<Kit> {
   const loader = new GLTFLoader();
   const jobs: [string, string][] = [...NATURE.map(n => ['nature', n]), ...VILLAGE.map(n => ['village', n]), ...PROPS.map(n => ['props', n])] as [string, string][];
   const out = new Map<string, THREE.Group>();
-  let done = 0; const total = jobs.length + HERO_MODELS.length + 1;
+  let done = 0; const total = jobs.length + HERO_MODELS.length + WEAPONS.length + 1;
   const tick = () => progress(++done / total);
   const load = (url: string) => fetchModel(loader, url);
   // modèles emballés en un seul JSON glTF chacun (tampons en base64) : servis partout tels quels
   // un héros qui manque ne bloque pas les autres (ni le décor)
   const safe = <T,>(p: Promise<T>, name: string) => p.catch(e => { console.warn('modèle manquant', name, e); failed.push(`${name} (${(e as Error)?.message ?? e})`); return null; }).finally(tick);
+  const weapP = Promise.all(WEAPONS.map(n => safe(load(`${base}heroes/${n}.json`), n).then(g => [n, g] as const)));
   const heroP = Promise.all([...HERO_MODELS.map(n => safe(load(`${base}heroes/${n}.json`), n).then(g => [n, g] as const)), safe(load(base + 'heroes/anims.json'), 'animations')]);
   // 6 téléchargements à la fois
   const queue = [...jobs];
@@ -97,9 +101,10 @@ export async function loadKit(progress: (k: number) => void): Promise<Kit> {
   }));
   const hs = await heroP, animG = hs.pop() as GLTF | null, anims = animG?.animations ?? [];
   const heroes = Object.fromEntries((hs as (readonly [string, GLTF | null])[]).filter(([, g]) => g) as [string, GLTF][]);
+  const weapons = Object.fromEntries((await weapP).filter(([, g]) => g).map(([n, g]) => [n, g!.scene]));
   return {
     get: n => (out.get(n) ?? new THREE.Group()).clone(),
     raw: n => out.get(n) ?? new THREE.Group(),
-    heroes, anims, failed,
+    heroes, anims, failed, weapons,
   };
 }

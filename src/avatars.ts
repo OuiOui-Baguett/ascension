@@ -60,22 +60,37 @@ const crystalGeo = (() => { const g = new THREE.OctahedronGeometry(.1, 0); g.sca
 export class Viewmodel {
   group = new THREE.Group(); private staff = new THREE.Group(); private crystal: THREE.Mesh; private core: THREE.Mesh; private halo: THREE.Mesh; private motes: THREE.Mesh[] = [];
   private t = 0; private kick = 0; private pop = 0; private col = new THREE.Color(); private target = new THREE.Color(); private bobX = 0; private bobY = 0;
-  constructor(private camera: THREE.Camera, color: number, public el: [ElemId, ElemId]) {
+  private tipY = 1.43; private baseY = -1.32;
+  constructor(private camera: THREE.Camera, color: number, public el: [ElemId, ElemId], weapon?: THREE.Object3D, wname = '') {
     const sleeveC = new THREE.Color(COLORS[color % COLORS.length]).multiplyScalar(.8);
-    const wood = std('#6e4b2c', { roughness: .6 });
-    const g = new THREE.Mesh(staffGeo(1.25), wood); this.staff.add(g);
-    // anneaux dorés et lanières de cuir
-    for (const y of [.55, .62, 1.05]) { const r = new THREE.Mesh(new THREE.TorusGeometry(.036, .012, 6, 14), std('#d9b25a', { metalness: .7, roughness: .35 })); r.rotation.x = Math.PI / 2; r.position.y = y; this.staff.add(r); }
-    this.crystal = new THREE.Mesh(crystalGeo, gemM(el[0])); this.crystal.position.set(.05, 1.43, 0); this.crystal.scale.setScalar(.85); this.staff.add(this.crystal);
+    let grip = .5;
+    if (weapon) {
+      // l'arme du skin (KayKit), redressée et mise à l'échelle, poignée en bas
+      const w = weapon.clone(true), box = new THREE.Box3().setFromObject(w), sz = box.getSize(new THREE.Vector3());
+      if (sz.z > sz.y && sz.z > sz.x) w.rotation.x = -Math.PI / 2;
+      const len = ({ w_staff: 1.45, w_sword: 1.08, w_axe: 1.02, w_dagger: .64, w_crossbow: .78 } as Record<string, number>)[wname] ?? 1;
+      const holder = new THREE.Group(); holder.add(w); holder.updateMatrixWorld(true);
+      const b2 = new THREE.Box3().setFromObject(holder), s2 = b2.getSize(new THREE.Vector3()), k = len / Math.max(.01, s2.y);
+      holder.scale.setScalar(k); holder.position.y = -b2.min.y * k; holder.position.x = -(b2.min.x + b2.max.x) / 2 * k; holder.position.z = -(b2.min.z + b2.max.z) / 2 * k;
+      w.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const mt = (m.material as THREE.MeshStandardMaterial).clone(); mt.metalness = 0; mt.roughness = .55; if (mt.map) mt.map.colorSpace = THREE.SRGBColorSpace; m.material = mt; } });
+      this.staff.add(holder);
+      this.tipY = len + .14; grip = len * .2; this.baseY = -.12 - len;
+    } else {
+      const wood = std('#6e4b2c', { roughness: .6 });
+      const g = new THREE.Mesh(staffGeo(1.25), wood); this.staff.add(g);
+      for (const y of [.55, .62, 1.05]) { const r = new THREE.Mesh(new THREE.TorusGeometry(.036, .012, 6, 14), std('#d9b25a', { metalness: .7, roughness: .35 })); r.rotation.x = Math.PI / 2; r.position.y = y; this.staff.add(r); }
+    }
+    this.crystal = new THREE.Mesh(crystalGeo, gemM(el[0])); this.crystal.position.set(.05, this.tipY, 0); this.crystal.scale.setScalar(.85); this.staff.add(this.crystal);
     this.core = new THREE.Mesh(crystalGeo, glowM(el[0], 3)); this.core.scale.setScalar(.45); this.crystal.add(this.core);
     this.halo = glowSprite(.5) as unknown as THREE.Mesh;
     this.halo.position.copy(this.crystal.position); this.staff.add(this.halo);
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.012, 6, 4), glowM(el[0], 5)); this.staff.add(m); this.motes.push(m); }
     // main et manche
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(.06, 12, 10), std('#e2b994')); hand.scale.set(1, 1.3, 1); hand.position.set(.0, .5, .02); this.staff.add(hand);
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(.075, .13, .6, 12), std(sleeveC)); sleeve.position.set(.12, .3, .2); sleeve.rotation.set(.9, 0, -.5); this.staff.add(sleeve);
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(.085, .015, 6, 14), std('#e8c46a', { metalness: .6, roughness: .4 })); cuff.position.set(.05, .43, .1); cuff.rotation.set(.9 + Math.PI / 2, 0, -.5); this.staff.add(cuff);
-    this.staff.position.set(.52, -1.32, -.95); this.staff.rotation.set(-.1, .2, .1);
+    const dy = grip - .5;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(.06, 12, 10), std('#e2b994')); hand.scale.set(1, 1.3, 1); hand.position.set(.0, .5 + dy, .02); this.staff.add(hand);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(.075, .13, .6, 12), std(sleeveC)); sleeve.position.set(.12, .3 + dy, .2); sleeve.rotation.set(.9, 0, -.5); this.staff.add(sleeve);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(.085, .015, 6, 14), std('#e8c46a', { metalness: .6, roughness: .4 })); cuff.position.set(.05, .43 + dy, .1); cuff.rotation.set(.9 + Math.PI / 2, 0, -.5); this.staff.add(cuff);
+    this.staff.position.set(.52, this.baseY, -.95); this.staff.rotation.set(-.1, .2, .1);
     this.group.add(this.staff);
     this.group.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) { m.depthTest = true; } o.renderOrder = 5; o.frustumCulled = false; });
     camera.add(this.group);
@@ -94,17 +109,17 @@ export class Viewmodel {
     (this.core.material as THREE.MeshBasicMaterial).color.copy(this.col).multiplyScalar(2.2 + this.pop * 2 + ready);
     (this.halo.material as THREE.SpriteMaterial).color.copy(this.col).multiplyScalar(.5 + this.pop + ready * .25);
     this.halo.scale.setScalar(.5 * (1 + Math.sin(this.t * 5) * .1 + this.pop * .8 + this.kick * .4 + ready * .2));
-    this.crystal.rotation.y += dt * (1.8 + this.pop * 14); this.crystal.position.y = 1.43 + Math.sin(this.t * 2.6) * .015;
+    this.crystal.rotation.y += dt * (1.8 + this.pop * 14); this.crystal.position.y = this.tipY + Math.sin(this.t * 2.6) * .015;
     this.motes.forEach((m, i) => {
       const a = this.t * (1.6 + i * .3) + i * 1.57, r = .11 + Math.sin(this.t * 2 + i) * .02;
-      m.position.set(.05 + Math.cos(a) * r, 1.43 + Math.sin(a * 1.3) * .08, Math.sin(a) * r);
+      m.position.set(.05 + Math.cos(a) * r, this.tipY + Math.sin(a * 1.3) * .08, Math.sin(a) * r);
       (m.material as THREE.MeshBasicMaterial).color.copy(this.col).multiplyScalar(5);
     });
     const w = ground ? Math.min(1, speed / 6.6) : 0;
     this.bobX += (Math.sin(this.t * 9) * .018 * w - this.bobX) * Math.min(1, dt * 10);
     this.bobY += (Math.abs(Math.cos(this.t * 9)) * .02 * w - this.bobY) * Math.min(1, dt * 10);
     const k = this.kick > 1 ? 1 : this.kick, sp = this.kick > 1 ? (this.kick - 1) * 1.6 : 0;
-    this.staff.position.set(.52 + this.bobX - k * .08, -1.32 + this.bobY + (ground ? 0 : .03) + sp * .14, -.95 - k * .16 - sp * .14);
+    this.staff.position.set(.52 + this.bobX - k * .08, this.baseY + this.bobY + (ground ? 0 : .03) + sp * .14, -.95 - k * .16 - sp * .14);
     this.staff.rotation.set(-.1 - k * .22 - sp * .3, .2 + k * .06, .1 - k * .05);
   }
 }
