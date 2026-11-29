@@ -5,6 +5,8 @@
 // docks et ponton au sud, et l'îlot du phare au nord, relié par un pont de corde.
 // ============================================================
 
+import { CITY_SOLIDS, cityH, cityGrassy, cityLand, PLAZA } from './city';
+
 /** Sous cette hauteur des pieds, on est dans l'eau profonde : éjecté. */
 export const DROWN_Y = -0.9;
 
@@ -45,13 +47,13 @@ export function isletH(x: number, z: number) {
   const ix = x - ISLET.x, iz = z - ISLET.z, ir = Math.hypot(ix, iz);
   return beach(ir, isletR(Math.atan2(iz, ix))) + .5 * ss(7, 1, ir);
 }
-/** Hauteur du sol (sable, dune, colline ; sous l'eau au-delà du rivage). */
-export function terrainH(x: number, z: number) {
+/** Hauteur du sol de l'île (sable, dune, colline ; sous l'eau au-delà du rivage). */
+export function islandH(x: number, z: number) {
   const h = mainH(x, z);
   return Math.hypot(x - ISLET.x, z - ISLET.z) < ISLET.r + 9 ? Math.max(h, isletH(x, z)) : h;
 }
 /** Le centre de la terre la plus proche (île ou îlot) et à quel point on est près du bord (1 = rivage). */
-export function nearestLand(x: number, z: number) {
+function islandLand(x: number, z: number) {
   const dm = Math.hypot(x, z) / shoreR(Math.atan2(z, x));
   const di = Math.hypot(x - ISLET.x, z - ISLET.z) / isletR(Math.atan2(z - ISLET.z, x - ISLET.x));
   return di < dm ? { x: ISLET.x, z: ISLET.z, edge: di } : { x: 0, z: 0, edge: dm };
@@ -59,27 +61,34 @@ export function nearestLand(x: number, z: number) {
 
 /** Obstacles : cylindres (palmiers, rochers, colonnes) et boîtes (cabane, caisses, ponton, pont). top = hauteur absolue. */
 export type Solid =
-  | { k: 'c'; x: number; z: number; r: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean; grp?: string; rot?: number; meta?: HouseMeta }
-  | { k: 'b'; x0: number; z0: number; x1: number; z1: number; base: number; top: number; tag: string; brk?: boolean; gone?: boolean; grp?: string; rot?: number; meta?: HouseMeta };
+  | ({ k: 'c'; x: number; z: number; r: number } & SolidCommon)
+  | ({ k: 'b'; x0: number; z0: number; x1: number; z1: number } & SolidCommon);
+interface SolidCommon {
+  base: number; top: number; tag: string; brk?: boolean; gone?: boolean; grp?: string; rot?: number; meta?: HouseMeta;
+  /** s'effondre quand au moins `need` des obstacles `on` (indices) sont détruits : étage du dessus, toit, linteau */
+  dep?: { on: number[]; need: number };
+  /** position dans la liste des obstacles de sa carte */
+  idx?: number;
+}
 /** Une maison du village : largeur w (selon x) et profondeur d en mètres (multiples de 2), style, côté de la porte. */
 export interface HouseMeta { w: number; d: number; style: 'colombage' | 'brique' | 'tour'; door: 'n' | 's' | 'e' | 'w' }
 /** Ce qui peut voler en éclats (Explosion, tornade). */
-export const BREAKABLE = new Set(['cabane', 'maison', 'cabanon', 'chariot', 'caisse', 'caisse2', 'muret', 'colonne', 'arche', 'coffre', 'tonneau', 'barriere', 'etal', 'tour', 'moulin', 'arbre', 'sapin', 'tente', 'puits', 'epave']);
+export const BREAKABLE = new Set(['mur', 'toit', 'linteau', 'fontaine', 'cabane', 'maison', 'cabanon', 'chariot', 'caisse', 'caisse2', 'muret', 'colonne', 'arche', 'coffre', 'tonneau', 'barriere', 'etal', 'tour', 'moulin', 'arbre', 'sapin', 'tente', 'puits', 'epave']);
 /** L'herbe pousse ici (le reste est du sable) : sert à la fois au dessin et au feu. */
-export function isGrassy(x: number, z: number) {
+function islandGrassy(x: number, z: number) {
   const di = Math.hypot(x - ISLET.x, z - ISLET.z) / isletR(Math.atan2(z - ISLET.z, x - ISLET.x));
   if (di < .5) return true;
   const d = Math.hypot(x, z) / shoreR(Math.atan2(z, x));
   if (d > .9) return false;
   if (d < .64 + Math.sin(x * .33 + 1) * Math.cos(z * .3) * .08) return true;
-  return Math.hypot(x - HILL.x, z - HILL.z) < 8.5 && terrainH(x, z) > 1.6;
+  return Math.hypot(x - HILL.x, z - HILL.z) < 8.5 && islandH(x, z) > 1.6;
 }
 /** Branchements vers l'état vivant de l'île (mer gelée, sol glissant), fournis par la grille. */
 export const SURF = { ice: (_x: number, _z: number) => false, slip: (_x: number, _z: number) => false };
 export const ICE_Y = .1;
 
 const cyl = (x: number, z: number, r: number, h: number, tag: string): Solid => {
-  x *= K; z *= K; const g = terrainH(x, z); return { k: 'c', x, z, r, base: g - 1, top: g + h, tag };
+  x *= K; z *= K; const g = islandH(x, z); return { k: 'c', x, z, r, base: g - 1, top: g + h, tag };
 };
 /** Une maison du kit : boîte de collision jusqu'au faîte (on ne monte pas sur les toits en pente). */
 const house = (cx: number, cz: number, w: number, d: number, style: HouseMeta['style'], door: HouseMeta['door']): Solid => {
@@ -87,7 +96,7 @@ const house = (cx: number, cz: number, w: number, d: number, style: HouseMeta['s
 };
 const box = (cx: number, cz: number, w: number, d: number, h: number, tag: string, top?: number): Solid => {
   cx *= K; cz *= K; const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
-  const pts = [terrainH(x0, z0), terrainH(x1, z0), terrainH(x0, z1), terrainH(x1, z1), terrainH(cx, cz)];
+  const pts = [islandH(x0, z0), islandH(x1, z0), islandH(x0, z1), islandH(x1, z1), islandH(cx, cz)];
   return { k: 'b', x0, z0, x1, z1, base: Math.min(...pts) - 1, top: top ?? Math.max(...pts) + h, tag };
 };
 
@@ -119,7 +128,7 @@ export const TREES: [number, number, number][] = [
 ];
 export const PINES: [number, number, number][] = [[6.6, -15.2, 1], [16.2, -12.8, 2], [16.8, -6.8, 3], [6.2, -6, 4], [12.5, -16.4, 5], [9.2, -16.8, 6], [18.2, -10, 7], [18.5, -16, 8], [3.8, -11.5, 9]];
 
-export const SOLIDS: Solid[] = [
+const ISLE_SOLIDS: Solid[] = [
   // le village : maisons à colombages et en pierre, caisses
   house(CABIN.x, CABIN.z, 4, 6, 'colombage', 'e'),
   box(CABIN.x + 2.6, CABIN.z + 3.2, 1, 1, .95, 'caisse'), box(CABIN.x + 2.6, CABIN.z + 4.1, 1, 1, 1.75, 'caisse2'),
@@ -165,13 +174,13 @@ export const SOLIDS: Solid[] = [
   ...TREES.map(([x, z]) => cyl(x, z, .42, 6.5, 'arbre')),
   ...PINES.map(([x, z]) => cyl(x, z, .32, 7, 'sapin')),
 ];
-for (const s of SOLIDS) if (BREAKABLE.has(s.tag)) s.brk = true;
+for (const s of ISLE_SOLIDS) if (BREAKABLE.has(s.tag)) s.brk = true;
 // les deux piliers d'une arche tombent ensemble
-SOLIDS.filter(s => s.tag === 'arche').forEach((s, i) => { s.grp = 'arche' + (i >> 1); });
+ISLE_SOLIDS.filter(s => s.tag === 'arche').forEach((s, i) => { s.grp = 'arche' + (i >> 1); });
 { // le ponton qui avance au-dessus de l'eau, plein sud
   const mid = (PIER.r0 + PIER.r1) / 2, len = PIER.r1 - PIER.r0;
-  SOLIDS.push({ k: 'b', x0: -PIER.w / 2, x1: PIER.w / 2, z0: -mid - len / 2, z1: -mid + len / 2, base: -3, top: PIER.top, tag: 'ponton' });
-  SOLIDS.push({ k: 'b', x0: BRIDGE.x - BRIDGE.w / 2, x1: BRIDGE.x + BRIDGE.w / 2, z0: BRIDGE.z0, z1: BRIDGE.z1, base: -3, top: BRIDGE.top, tag: 'pont' });
+  ISLE_SOLIDS.push({ k: 'b', x0: -PIER.w / 2, x1: PIER.w / 2, z0: -mid - len / 2, z1: -mid + len / 2, base: -3, top: PIER.top, tag: 'ponton' });
+  ISLE_SOLIDS.push({ k: 'b', x0: BRIDGE.x - BRIDGE.w / 2, x1: BRIDGE.x + BRIDGE.w / 2, z0: BRIDGE.z0, z1: BRIDGE.z1, base: -3, top: BRIDGE.top, tag: 'pont' });
 }
 
 /** Obstacles temporaires (arbres du Bosquet) : ajoutés et retirés pendant la manche. */
@@ -179,27 +188,67 @@ export const DYN: Solid[] = [];
 
 // Index spatial : chaque case de 4 m connaît les obstacles qui la touchent (le serveur teste des milliers de points par seconde).
 const CELL = 4, IX0 = -60, IZ0 = -60, IW = 30, IH = 38;
-const BUCKETS: Solid[][] = Array.from({ length: IW * IH }, () => []);
-for (const s of SOLIDS) {
-  const [x0, x1, z0, z1] = s.k === 'c' ? [s.x - s.r, s.x + s.r, s.z - s.r, s.z + s.r] : [s.x0, s.x1, s.z0, s.z1];
-  for (let j = Math.max(0, Math.floor((z0 - 1 - IZ0) / CELL)); j <= Math.min(IH - 1, Math.floor((z1 + 1 - IZ0) / CELL)); j++)
-    for (let i = Math.max(0, Math.floor((x0 - 1 - IX0) / CELL)); i <= Math.min(IW - 1, Math.floor((x1 + 1 - IX0) / CELL)); i++) BUCKETS[j * IW + i].push(s);
+function buckets(list: Solid[]) {
+  const B: Solid[][] = Array.from({ length: IW * IH }, () => []);
+  for (const s of list) {
+    const [x0, x1, z0, z1] = s.k === 'c' ? [s.x - s.r, s.x + s.r, s.z - s.r, s.z + s.r] : [s.x0, s.x1, s.z0, s.z1];
+    for (let j = Math.max(0, Math.floor((z0 - 1 - IZ0) / CELL)); j <= Math.min(IH - 1, Math.floor((z1 + 1 - IZ0) / CELL)); j++)
+      for (let i = Math.max(0, Math.floor((x0 - 1 - IX0) / CELL)); i <= Math.min(IW - 1, Math.floor((x1 + 1 - IX0) / CELL)); i++) B[j * IW + i].push(s);
+  }
+  return B;
 }
 const NONE: Solid[] = [];
 function near(x: number, z: number) {
   const i = Math.floor((x - IX0) / CELL), j = Math.floor((z - IZ0) / CELL);
-  return i < 0 || j < 0 || i >= IW || j >= IH ? NONE : BUCKETS[j * IW + i];
+  return i < 0 || j < 0 || i >= IW || j >= IH ? NONE : CUR.buckets[j * IW + i];
+}
+/** Points d'apparition sur un cercle, décalés s'ils tombent dans un obstacle. */
+function spawnsFor(list: Solid[], cx: number, cz: number, r0: number, avoid: (x: number, z: number) => boolean) {
+  return Array.from({ length: 8 }, (_, i) => {
+    for (let k = 0; k < 90; k++) {
+      const a = i / 8 * Math.PI * 2 + .3 + k * .05 * (k % 2 ? 1 : -1), r = r0 - (k % 5) * .8, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      const free = list.every(s => s.k === 'c' ? Math.hypot(x - s.x, z - s.z) > s.r + 1.4 : x < s.x0 - 1.4 || x > s.x1 + 1.4 || z < s.z0 - 1.4 || z > s.z1 + 1.4);
+      if (free && !avoid(x, z)) return { x, z };
+    }
+    return { x: cx, z: cz };
+  });
 }
 
-/** Points d'apparition (cercle autour du centre), décalés s'ils tombent dans un obstacle. */
-export const SPAWNS = Array.from({ length: 8 }, (_, i) => {
-  for (let k = 0; k < 60; k++) {
-    const a = i / 8 * Math.PI * 2 + .3 + k * .05 * (k % 2 ? 1 : -1), r = 17.5 - (k % 5) * .8, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const free = SOLIDS.every(s => s.k === 'c' ? Math.hypot(x - s.x, z - s.z) > s.r + 1.4 : x < s.x0 - 1.4 || x > s.x1 + 1.4 || z < s.z0 - 1.4 || z > s.z1 + 1.4);
-    if (free && Math.hypot(x - HILL.x, z - HILL.z) > 8.5) return { x, z };
-  }
-  return { x: 0, z: 0 };
-});
+// ---------- les cartes : l'île (éjection) et la cité (élimination) ----------
+export type MapId = 'ile' | 'cite';
+interface MapDef { id: MapId; h: (x: number, z: number) => number; grassy: (x: number, z: number) => boolean; land: (x: number, z: number) => { x: number; z: number; edge: number }; solids: Solid[]; spawns: { x: number; z: number }[]; buckets: Solid[][]; deps: number[][] }
+function mapDef(id: MapId, h: MapDef['h'], grassy: MapDef['grassy'], land: MapDef['land'], solids: Solid[], spawns: MapDef['spawns']): MapDef {
+  solids.forEach((s, i) => { if (BREAKABLE.has(s.tag)) s.brk = true; s.idx = i; });
+  const deps: number[][] = solids.map(() => []);
+  solids.forEach((s, i) => s.dep?.on.forEach(j => deps[j].push(i)));
+  return { id, h, grassy, land, solids, spawns, buckets: buckets(solids), deps };
+}
+const MAPS: Record<MapId, MapDef> = {
+  ile: mapDef('ile', islandH, islandGrassy, islandLand, ISLE_SOLIDS, spawnsFor(ISLE_SOLIDS, 0, 0, 17.5, (x, z) => Math.hypot(x - HILL.x, z - HILL.z) < 8.5)),
+  cite: mapDef('cite', cityH, cityGrassy, cityLand, CITY_SOLIDS, spawnsFor(CITY_SOLIDS, PLAZA.x, PLAZA.z, 16, (x, z) => cityLand(x, z).edge > .85)),
+};
+let CUR = MAPS.ile;
+/** La carte en cours (le serveur la change avant de traiter chaque salon ; la page au début de chaque manche). */
+export let MAP: MapId = 'ile';
+export let SOLIDS: Solid[] = CUR.solids;
+export let SPAWNS = CUR.spawns;
+/** DEPS[i] : les obstacles qui reposent sur l'obstacle i. */
+export let DEPS: number[][] = CUR.deps;
+export function setMap(id: MapId) {
+  if (id === MAP || !MAPS[id]) return;
+  CUR = MAPS[id]; MAP = id; SOLIDS = CUR.solids; SPAWNS = CUR.spawns; DEPS = CUR.deps;
+}
+/** Hauteur du sol sur la carte en cours (sous l'eau au-delà du rivage ou de la falaise). */
+export function terrainH(x: number, z: number) { return CUR.h(x, z); }
+/** L'herbe pousse ici (le reste est du sable ou des pavés) : sert à la fois au dessin et au feu. */
+export function isGrassy(x: number, z: number) { return CUR.grassy(x, z); }
+/** Le centre de la terre la plus proche et à quel point on est près du bord (1 = rivage ou falaise). */
+export function nearestLand(x: number, z: number) { return CUR.land(x, z); }
+/** L'obstacle (indice dans SOLIDS) qui contient ce point, ou -1. */
+export function solidIndexAt(x: number, y: number, z: number) {
+  for (const s of near(x, z)) if (!s.gone && y <= s.top + .05 && y >= s.base && inside(s, x, z)) return s.idx ?? -1;
+  return -1;
+}
 
 const inBox = (s: Extract<Solid, { k: 'b' }>, x: number, z: number, m = 0) => x >= s.x0 - m && x <= s.x1 + m && z >= s.z0 - m && z <= s.z1 + m;
 const inside = (s: Solid, x: number, z: number) => s.k === 'c' ? (x - s.x) ** 2 + (z - s.z) ** 2 <= s.r * s.r : inBox(s, x, z);

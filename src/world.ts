@@ -5,7 +5,9 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { shoreR, terrainH, isGrassy, SOLIDS, PALMS, HILL, LIGHTHOUSE, type Solid } from '../shared/island';
+import { shoreR, terrainH, isGrassy, SOLIDS, PALMS, HILL, LIGHTHOUSE, MAP, type Solid } from '../shared/island';
+import { PLAZA } from '../shared/city';
+import { buildCity } from './cityview';
 import { Grid, G, ST, BASE } from '../shared/grid';
 import { GROVE } from '../shared/elements';
 import type { PSys } from './particles';
@@ -18,6 +20,7 @@ export const std = (color: THREE.ColorRepresentation, o: THREE.MeshStandardMater
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
 
 /** Bruit de valeur, partagé par plusieurs shaders. */
+const CHUNK = new Set(['mur', 'toit', 'linteau', 'socle']);
 const GLSL_NOISE = `
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
   float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
@@ -76,7 +79,14 @@ export interface World {
 }
 
 export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: Kit): World {
-  const high = quality === 'high';
+  const high = quality === 'high', city = MAP === 'cite';
+  /** textures du sol et des bâtiments (CC0), répétées */
+  const texCache = new Map<string, THREE.Texture>();
+  const tex = (path: string, rep = 1, srgb = true) => {
+    const k = path + rep; let t = texCache.get(k);
+    if (!t) { t = new THREE.TextureLoader().load(import.meta.env.BASE_URL + path); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texCache.set(k, t); }
+    return t;
+  };
   const anim: ((t: number, dt: number) => void)[] = [];
   const HORIZON = new THREE.Color('#cfdcef');
   scene.background = HORIZON.clone();
@@ -152,35 +162,61 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
   const stateGLSL = `uniform sampler2D uState; uniform vec4 uG;
     vec4 stateAt(vec2 p){ vec2 uv = (p - uG.xy) / uG.zw; if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return vec4(0.); return texture2D(uState, uv); }`;
 
-  // ---------- le sol ----------
+  // ---------- le sol : herbe, sable, roche, pavés (textures CC0), teintés et vivants ----------
   {
     const RES = 2, geo = new THREE.PlaneGeometry(G.w, G.h, G.w * RES, G.h * RES);
     geo.rotateX(-Math.PI / 2); geo.translate(G.x0 + G.w / 2, 0, G.z0 + G.h / 2);
-    const p = geo.attributes.position as THREE.BufferAttribute, col: number[] = [];
-    const sand = new THREE.Color('#f0d9a4'), sand2 = new THREE.Color('#e6c98e'), wet = new THREE.Color('#c9a874'), under = new THREE.Color('#d8c08a');
-    const soil = new THREE.Color('#4d8a2b'), soil2 = new THREE.Color('#3e7524'), rock = new THREE.Color('#9b9183'), c = new THREE.Color();
+    const p = geo.attributes.position as THREE.BufferAttribute, col: number[] = [], wts: number[] = [], plz: number[] = [], uvs: number[] = [];
     const hn = (x: number, z: number) => Math.sin(x * 1.3 + z * .4) * Math.cos(z * 1.1 - x * .5) * .5 + Math.sin(x * 3.1 - z * 2.7) * .25;
+    const c = new THREE.Color();
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), h = terrainH(x, z); p.setY(i, h);
       const n = hn(x, z);
-      c.copy(sand).lerp(sand2, .5 + n * .5);
-      if (h < .35) c.lerp(wet, Math.min(1, (.35 - h) * 2.8));
-      if (h < -.05) c.copy(under);
       let gr = 0; for (const [dx, dz] of [[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]]) gr += isGrassy(x + dx, z + dz) ? .2 : 0;
-      if (gr > 0 && h > .05) c.lerp(new THREE.Color().copy(soil).lerp(soil2, .5 + n * .5), gr);
       const e = .3, sl = Math.hypot(terrainH(x + e, z) - terrainH(x - e, z), terrainH(x, z + e) - terrainH(x, z - e)) / (2 * e);
-      if (sl > .5 && h > .5) c.lerp(rock, Math.min(1, (sl - .5) * 5));
-      col.push(c.r, c.g, c.b);
+      let wg = 0, ws = 0, wr = 0, wp = 0, pl = 0;
+      if (city) {
+        const inside = h > .6 && sl < 1.2;
+        wp = inside ? 1 - gr : 0; wg = inside ? gr : 0; wr = inside ? 0 : 1;
+        if (!inside && h < -.2) { ws = .6; wr = .4; }
+        const dp = Math.hypot(x - PLAZA.x, z - PLAZA.z); pl = inside ? 1 - THREE.MathUtils.smoothstep(dp, PLAZA.r - .6, PLAZA.r + .4) : 0;
+        if (sl > .45 && h > .4) { const k = Math.min(1, (sl - .45) * 3); wr = Math.max(wr, k); wp *= 1 - k; wg *= 1 - k; pl *= 1 - k; }
+      } else {
+        wg = h > .05 ? gr : 0; ws = 1 - wg;
+        if (sl > .5 && h > .5) { const k = Math.min(1, (sl - .5) * 5); wr = k; wg *= 1 - k; ws *= 1 - k; }
+      }
+      const tot = wg + ws + wr + wp || 1; wts.push(wg / tot, ws / tot, wr / tot, wp / tot); plz.push(pl);
+      // teinte : variations douces, sable mouillé au bord de l'eau, fond marin
+      c.setRGB(1, 1, 1).multiplyScalar(.9 + n * .12);
+      if (!city && h < .35) c.multiply(new THREE.Color(1, .9, .78).lerp(new THREE.Color(1, 1, 1), Math.max(0, h / .35)));
+      if (h < -.05) c.multiply(new THREE.Color(.85, .82, .7));
+      col.push(c.r, c.g, c.b); uvs.push(x / 3, z / 3);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('aW', new THREE.Float32BufferAttribute(wts, 4));
+    geo.setAttribute('aPlz', new THREE.Float32BufferAttribute(plz, 1));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.computeVertexNormals();
-    const mat = std('#ffffff', { vertexColors: true, roughness: .95 });
-    const fu = { uState: { value: stateTex }, uG: { value: GU }, uT: { value: 0 } };
+    const mat = std('#ffffff', { vertexColors: true, roughness: .92, normalMap: tex('tex/pave_n.jpg', 1, false), normalScale: new THREE.Vector2(.9, .9) });
+    const fu = { uState: { value: stateTex }, uG: { value: GU }, uT: { value: 0 }, tGrass: { value: tex('tex/grass.jpg') }, tSand: { value: tex('tex/sand.jpg') }, tRock: { value: tex('tex/rock.jpg') }, tPave: { value: tex('tex/pave.jpg') }, tPlaza: { value: tex('tex/plaza.jpg') } };
     mat.onBeforeCompile = s => {
       Object.assign(s.uniforms, fu);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp; uniform float uT; ${stateGLSL} ${GLSL_NOISE}`)
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn; varying vec4 vW; varying float vPlz; attribute vec4 aW; attribute float aPlz;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal); vW = aW; vPlz = aPlz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vWp; varying vec3 vWn; varying vec4 vW; varying float vPlz; uniform float uT; uniform sampler2D tGrass, tSand, tRock, tPave, tPlaza; ${stateGLSL} ${GLSL_NOISE}
+        vec3 tri(sampler2D t, vec3 p, vec3 n, float s){ vec3 b = pow(abs(n), vec3(4.)); b /= b.x + b.y + b.z; return texture2D(t, p.zy / s).rgb * b.x + texture2D(t, p.xz / s).rgb * b.y + texture2D(t, p.xy / s).rgb * b.z; }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
+          vec2 wuv = vWp.xz;
+          // deux échelles mélangées pour casser la répétition
+          vec3 tg = texture2D(tGrass, wuv / 3.).rgb * .62 + texture2D(tGrass, wuv / 13. + .37).rgb * .38;
+          vec3 ts = texture2D(tSand, wuv / 4.).rgb * .6 + texture2D(tSand, wuv / 15. + .21).rgb * .4;
+          vec3 tr = tri(tRock, vWp, vWn, 5.);
+          vec3 tp = texture2D(tPave, wuv / 3.).rgb;
+          vec3 tq = texture2D(tPlaza, wuv / 5.5).rgb;
+          vec3 alb = tg * vec3(.95, 1.05, .8) * vW.x + ts * vec3(1.08, 1.02, .95) * vW.y + tr * vW.z + tp * vec3(1.05, 1., .95) * vW.w;
+          alb = mix(alb, tq * vec3(1.06, 1.02, .96), vPlz);
+          diffuseColor.rgb *= alb * 1.12;
           vec4 st = stateAt(vWp.xz); float nn = vnoise(vWp.xz * 1.9), nn2 = vnoise(vWp.xz * 7.);
           float sBurnt = smoothstep(.3, .62, st.g + (nn - .5) * .45);
           float sFire = smoothstep(.3, .7, st.r + (nn2 - .5) * .5);
@@ -190,6 +226,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09, .075, .065) * (.6 + nn2 * .7), sBurnt);
           float crack = smoothstep(.04, .0, abs(vnoise(vWp.xz * 2.3) - .5)) * .5;
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.66, .78, .84), vec3(.45, .65, .8), crack + nn2 * .25), sIce * .92);`)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(nonPerturbedNormal, normal, clamp(vW.w * (1. - vPlz * .6), 0., 1.)));')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .18, sIce);')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           float fl = .65 + .35 * sin(uT * 9. + nn2 * 20.);
@@ -259,8 +296,8 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
   const grassU = { uT: { value: 0 }, uState: { value: stateTex }, uG: { value: GU }, uP: { value: players }, uSun: { value: SUN } };
   const grassTiles: THREE.Mesh[] = [];
   {
-    const blade = new THREE.BufferGeometry(), segs = 4, bp: number[] = [], bi: number[] = [];
-    for (let i = 0; i <= segs; i++) { const h = i / segs, w = (1 - Math.pow(h, 1.6)) * .5; if (i < segs) bp.push(-w, h, 0, w, h, 0); else bp.push(0, 1, 0); }
+    const blade = new THREE.BufferGeometry(), segs = 3, bp: number[] = [], bi: number[] = [];
+    for (let i = 0; i <= segs; i++) { const h = i / segs, w = (1 - Math.pow(h, 1.6)) * .64; if (i < segs) bp.push(-w, h, 0, w, h, 0); else bp.push(0, 1, 0); }
     for (let i = 0; i < segs; i++) { const a = i * 2, b = a + 1, c = a + 2, d = a + 3; if (i < segs - 1) bi.push(a, b, c, b, d, c); else bi.push(a, b, c); }
     blade.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); blade.setIndex(bi);
     const flower = new THREE.PlaneGeometry(1, 1); flower.rotateX(-Math.PI / 2);
@@ -312,7 +349,8 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
         }`,
     });
     const bladeM = mk(false), flowerM = mk(true);
-    const dens = quality === 'high' ? 28 : quality === 'medium' ? 12 : 6, TILE = 8;
+    // herbe allégée : moins de brins, un peu plus larges, sur un sol texturé qui fait le reste
+    const dens = quality === 'high' ? 15 : quality === 'medium' ? 8 : 4, TILE = 8;
     const blocked = (x: number, z: number) => SOLIDS.some(s => s.k === 'c' ? Math.hypot(x - s.x, z - s.z) < s.r + .1 : x > s.x0 - .1 && x < s.x1 + .1 && z > s.z0 - .1 && z < s.z1 + .1);
     for (let tz = G.z0; tz < G.z0 + G.h; tz += TILE) for (let tx = G.x0; tx < G.x0 + G.w; tx += TILE) {
       const off: number[] = [], dat: number[] = [], fOff: number[] = [], fDat: number[] = [];
@@ -367,7 +405,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
     g.computeVertexNormals(); return g;
   }
   const frondG = [frond(2.8), frond(3.3), frond(2.4)];
-  for (const [x, z, seed] of PALMS) {
+  for (const [x, z, seed] of (city ? [] : PALMS)) {
     const g = terrainH(x, z), group = new THREE.Group(); group.position.set(x, g, z);
     const lean = new THREE.Vector3(Math.cos(seed), 0, Math.sin(seed)), H = 5.8, S = 10;
     let prev = new THREE.Vector3();
@@ -410,7 +448,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
     m.scale.set(s.r * 1.08, s.top - g + .2, s.r * 1.08); m.position.set(s.x, g - .1, s.z); m.rotation.y = s.x;
     shade(m); statics.add(m);
   }
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < (city ? 0 : 12); i++) {
     const a = rnd() * 6.28, r = 4.4 + rnd() * 1.6, x = HILL.x + Math.cos(a) * r, z = HILL.z + Math.sin(a) * r;
     const m = new THREE.Mesh(rockGeo(i), rockM), s = .25 + rnd() * .4; m.scale.set(s, s * .7, s); m.position.set(x, terrainH(x, z) - .05, z); shade(m); statics.add(m);
   }
@@ -433,7 +471,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
   const stoneM = std('#ffffff', { map: stoneTex }), marble = std('#e3d8c5'), marble2 = std('#c9bca6'), thatch = std('#d9b366', { flatShading: true });
   const breakables = new Map<number, THREE.Group>(), byGrp = new Map<string, THREE.Group>();
   SOLIDS.forEach((s, idx) => {
-    if (s.tag === 'arbre' || s.tag === 'sapin') return;
+    if (s.tag === 'arbre' || s.tag === 'sapin' || s.tag === 'mur' || s.tag === 'toit' || s.tag === 'socle' || s.tag === 'linteau' || s.tag === 'fontaine') return;
     if (s.grp && byGrp.has(s.grp)) { breakables.set(idx, byGrp.get(s.grp)!); return; }
     if (kit && s.tag !== 'rocher') {
       const k = (s.tag === 'maison' || s.tag === 'tour') && s.k === 'b' && s.meta ? buildHouse(kit, s, DM.stone) : propFor(kit, s);
@@ -516,7 +554,10 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
 
   // ---------- buissons, fleurs hautes, coquillages ----------
   const bushM = std('#356f24', { roughness: .95 }), bush2 = std('#4a8f2e', { roughness: .95 });
-  if (kit) { kitGround(kit, scene, quality === 'low'); villageClutter(kit, kitG); }
+  if (kit) { kitGround(kit, scene, quality === 'low' || city); if (!city) villageClutter(kit, kitG); }
+  // la Cité : les bâtiments fusionnés et destructibles bloc par bloc
+  const cv = city && kit ? buildCity(scene, kit, tex) : null;
+  if (cv) for (const [i, g] of cv.breakables) breakables.set(i, g as THREE.Group);
   for (let i = 0; i < (kit ? 0 : 70); i++) {
     const a = rnd() * 6.28, r = 2 + rnd() * 26, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.hypot(x + 1.2, z - 1.4) < 7) continue;
@@ -531,7 +572,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
   const starShape = new THREE.Shape();
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, r = i % 2 ? .07 : .18; i ? starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r) : starShape.moveTo(r, 0); }
   const starG = new THREE.ShapeGeometry(starShape); starG.rotateX(-Math.PI / 2);
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < (city ? 0 : 12); i++) {
     const a = rnd() * 6.28, R = shoreR(a) * (.86 + rnd() * .08), x = Math.cos(a) * R, z = Math.sin(a) * R;
     const m = new THREE.Mesh(starG, std(i % 2 ? '#ff7a59' : '#ffb347', { side: THREE.DoubleSide })); m.position.set(x, terrainH(x, z) + .02, z); m.rotation.y = rnd() * 6; m.scale.setScalar(.8 + rnd() * .6); statics.add(m);
   }
@@ -620,6 +661,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
     for (let k = 0; k < 60; k++) P.soft.add({ x: s.x + (rnd() - .5) * 3, y: g0 + 3 + rnd() * 3, z: s.z + (rnd() - .5) * 3, vx: (rnd() - .5) * 6, vy: rnd() * 4, vz: (rnd() - .5) * 6, life: 1.5 + rnd() * 1.5, s0: .22, s1: .16, c0: pine ? C(.12, .3, .14) : C(.3, .62, .18), a0: 1, a1: 0, grav: 4, drag: 1.4, shape: 2 });
   }
   function broken(idx: number[], full = false) {
+    if (cv) { cv.setGone(idx.filter(i => CHUNK.has(SOLIDS[i]?.tag)), full); if (!full) for (const i of idx) if (CHUNK.has(SOLIDS[i]?.tag)) cityDebris(i); }
     if (full) { for (const [i, g] of breakables) g.visible = !idx.includes(i); forest.showAll(); felled.clear(); for (const i of idx) if (SOLIDS[i]?.tag === 'arbre' || SOLIDS[i]?.tag === 'sapin') { felled.add(i); forest.hide(i); } }
     if (full) return;
     for (const i of idx) {
@@ -640,8 +682,24 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
     }
   }
 
+  /** Un bloc de la Cité s'effondre : gravats et poussière (sans dépasser un nombre raisonnable de morceaux). */
+  function cityDebris(i: number) {
+    const s = SOLIDS[i]; if (!s || s.k !== 'b' || !cv) return;
+    const mats = cv.debrisMats(i).filter(m => (m as THREE.MeshStandardMaterial).map); if (!mats.length) mats.push(DM.stone);
+    const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, y0 = Math.max(s.base, s.top - 3), y1 = s.top, n = s.tag === 'toit' ? 12 : 5;
+    for (let k = 0; k < n; k++) {
+      const m = new THREE.Mesh(chunkG, mats[k % mats.length]); const sz = .3 + rnd() * .45;
+      m.scale.set(sz * (.8 + rnd()), sz * (.5 + rnd() * .5), sz * (.8 + rnd())); m.position.set(s.x0 + rnd() * (s.x1 - s.x0), y0 + rnd() * (y1 - y0), s.z0 + rnd() * (s.z1 - s.z0)); m.castShadow = true; scene.add(m);
+      const d = new THREE.Vector3(m.position.x - cx + (rnd() - .5), 1 + rnd(), m.position.z - cz + (rnd() - .5)).normalize().multiplyScalar(2 + rnd() * 5);
+      chunks.push({ m, v: d, w: new THREE.Vector3(rnd() - .5, rnd() - .5, rnd() - .5).multiplyScalar(10), t: 0, rest: false });
+    }
+    while (chunks.length > 320) scene.remove(chunks.shift()!.m);
+    for (let k = 0; k < (s.tag === 'toit' ? 40 : 14); k++) P.soft.add({ x: s.x0 + rnd() * (s.x1 - s.x0), y: y0 + rnd() * (y1 - y0), z: s.z0 + rnd() * (s.z1 - s.z0), vx: (rnd() - .5) * 3, vy: rnd() * 1.5, vz: (rnd() - .5) * 3, life: 1.6 + rnd() * 1.6, s0: 1.2, s1: 3.2, c0: C(.78, .72, .64), a0: .5, a1: 0, drag: 1.2 });
+  }
+
   // ---------- tout remettre en place (nouvelle manche) ----------
   function reset() {
+    cv?.setGone([], true);
     for (const g of breakables.values()) g.visible = true;
     forest.showAll(); felled.clear();
     for (const tr of trees.values()) scene.remove(tr.g); trees.clear();
@@ -655,6 +713,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
   let fireAcc = 0;
   function update(t: number, dt: number, ctx: WorldCtx) {
     for (const f of anim) f(t, dt);
+    cv?.update(t, dt);
     ctx.camera.getWorldPosition(camP);
     // joueurs qui couchent l'herbe
     for (let i = 0; i < 8; i++) { const p = ctx.players[i]; if (p) players[i].copy(p); else players[i].w = 0; }

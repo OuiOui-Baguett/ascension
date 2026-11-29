@@ -1,6 +1,6 @@
 // ============================================================
 // Les modèles 3D libres de droits (kits CC0 de Quaternius : nature, village,
-// objets, et le mannequin animé des mages), chargés une fois au démarrage.
+// objets) et les cinq héros KayKit (CC0) avec leurs animations, chargés une fois au démarrage.
 // ============================================================
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -11,7 +11,11 @@ export const NATURE = ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTr
 export const VILLAGE = ['Wall_Plaster_Straight', 'Wall_Plaster_Window_Wide_Round', 'Wall_Plaster_Door_Round', 'Wall_Plaster_WoodGrid', 'Wall_UnevenBrick_Straight',
   'Wall_UnevenBrick_Window_Wide_Round', 'Wall_UnevenBrick_Door_Round', 'Corner_Exterior_Wood', 'Corner_Exterior_Brick', 'Roof_RoundTiles_4x6', 'Roof_RoundTiles_6x8', 'Roof_RoundTiles_4x4',
   'Roof_RoundTiles_6x6', 'Roof_Tower_RoundTiles', 'Prop_Chimney', 'Prop_Wagon', 'Prop_WoodenFence_Single', 'Prop_WoodenFence_Extension1', 'Prop_Vine2', 'Prop_Vine5',
-  'Prop_ExteriorBorder_Straight1', 'Prop_ExteriorBorder_Corner', 'Window_Wide_Round1', 'Door_1_Round', 'Prop_Support', 'Prop_Crate', 'Balcony_Simple_Straight', 'Roof_Front_Brick4', 'Roof_Front_Brick6'];
+  'Prop_ExteriorBorder_Straight1', 'Prop_ExteriorBorder_Corner', 'Window_Wide_Round1', 'Door_1_Round', 'Prop_Support', 'Prop_Crate', 'Balcony_Simple_Straight', 'Roof_Front_Brick4', 'Roof_Front_Brick6',
+  'Wall_Plaster_Window_Thin_Round', 'Wall_UnevenBrick_Window_Thin_Round', 'Wall_Plaster_Window_Wide_Flat', 'Wall_Arch', 'Roof_RoundTiles_4x8', 'Roof_RoundTiles_6x10', 'Roof_RoundTiles_6x12',
+  'Roof_RoundTiles_8x8', 'Roof_RoundTiles_8x10', 'Roof_RoundTiles_8x12', 'Roof_RoundTiles_8x14', 'Roof_Front_Brick8', 'Floor_WoodDark', 'Floor_Brick', 'WindowShutters_Wide_Round_Open',
+  'WindowShutters_Thin_Round_Open', 'Window_Thin_Round1', 'Prop_MetalFence_Ornament', 'Prop_Chimney2', 'Balcony_Cross_Straight', 'Corner_ExteriorWide_Brick', 'Wall_Plaster_Straight_Base'];
+export const HERO_MODELS = ['Knight', 'Barbarian', 'Mage', 'Rogue', 'Rogue_Hooded'];
 export const PROPS = ['Stall_Empty', 'Stall_Cart_Empty', 'Barrel', 'Barrel_Apples', 'Crate_Wooden', 'Chest_Wood', 'Bench', 'Cauldron', 'Anvil', 'FarmCrate_Apple', 'FarmCrate_Carrot',
   'WeaponStand', 'Dummy', 'Lantern_Wall', 'Bucket_Wooden_1', 'Pot_1', 'Vase_2', 'Table_Large', 'Stool', 'Banner_1_Cloth', 'Torch_Metal'];
 
@@ -20,7 +24,7 @@ export interface Kit {
   get(name: string): THREE.Group;
   /** le modèle d'origine (pour l'instanciation) */
   raw(name: string): THREE.Group;
-  mage: GLTF;
+  heroes: Record<string, GLTF>; anims: THREE.AnimationClip[];
 }
 
 export async function loadKit(progress: (k: number) => void): Promise<Kit> {
@@ -28,11 +32,11 @@ export async function loadKit(progress: (k: number) => void): Promise<Kit> {
   const loader = new GLTFLoader();
   const jobs: [string, string][] = [...NATURE.map(n => ['nature', n]), ...VILLAGE.map(n => ['village', n]), ...PROPS.map(n => ['props', n])] as [string, string][];
   const out = new Map<string, THREE.Group>();
-  let done = 0; const total = jobs.length + 1;
+  let done = 0; const total = jobs.length + HERO_MODELS.length + 1;
   const tick = () => progress(++done / total);
   const load = (url: string) => new Promise<GLTF>((res, rej) => loader.load(url, res, undefined, rej));
   // modèles emballés en un seul JSON glTF chacun (tampons en base64) : servis partout tels quels
-  const mageP = load(base + 'char/mage.json').then(g => { tick(); return g; });
+  const heroP = Promise.all([...HERO_MODELS.map(n => load(`${base}heroes/${n}.json`).then(g => { tick(); return [n, g] as const; })), load(base + 'heroes/anims.json').then(g => { tick(); return g; })]);
   // 6 téléchargements à la fois
   const queue = [...jobs];
   await Promise.all(Array.from({ length: 6 }, async () => {
@@ -53,10 +57,10 @@ export async function loadKit(progress: (k: number) => void): Promise<Kit> {
       tick();
     }
   }));
-  const mage = await mageP;
+  const hs = await heroP, anims = (hs.pop() as GLTF).animations, heroes = Object.fromEntries(hs as (readonly [string, GLTF])[]);
   return {
     get: n => (out.get(n) ?? new THREE.Group()).clone(),
     raw: n => out.get(n) ?? new THREE.Group(),
-    mage,
+    heroes, anims,
   };
 }

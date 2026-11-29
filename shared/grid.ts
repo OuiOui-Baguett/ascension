@@ -22,7 +22,9 @@ export class Grid {
   /** vent qui attise le feu dans une direction (Bourrasque) */
   wind = { x: 0, z: 0, until: 0 };
   private acc = 0;
-  constructor() {
+  constructor() { this.rebase(); }
+  /** Eau, sable ou herbe sous chaque case, pour la carte en cours. */
+  rebase() {
     for (let j = 0; j < G.h; j++) for (let i = 0; i < G.w; i++) {
       const x = G.x0 + i + .5, z = G.z0 + j + .5, h = terrainH(x, z);
       this.base[j * G.w + i] = h < -.05 ? BASE.water : isGrassy(x, z) ? BASE.grass : BASE.sand;

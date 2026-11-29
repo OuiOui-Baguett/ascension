@@ -1,15 +1,22 @@
 // Messages échangés entre la page et le serveur.
 import type { ElemId, Ent } from './elements';
+import type { HeroId } from './heroes';
+import type { MapId } from './island';
+export type { MapId };
 export const MAX_PLAYERS = 8;
 export const TICK_MS = 33;
 
 /** ffa : chacun pour soi · duo : équipes de 2 · coop : tous les humains contre les bots */
 export type Mode = 'ffa' | 'duo' | 'coop';
-/** maxPct : au-delà de cette jauge, le mage est K.O. sur place (0 = jamais) */
-export interface Settings { lives: number; mode: Mode; maxPct: number }
+/** maxPct : au-delà de cette jauge, le mage est K.O. sur place (0 = jamais) — sur l'île.
+ *  map : l'île (éjection) ou la cité (élimination, points de vie) ; bots : niveau des bots */
+export interface Settings { lives: number; mode: Mode; maxPct: number; map: MapId; bots: BotLevel }
+export type BotLevel = 'normal' | 'facile';
+/** Sur la cité on s'élimine aux points de vie ; sur l'île on s'éjecte. */
+export const isKill = (map: MapId) => map === 'cite';
 export const MAX_PCT_CHOICES = [0, 100, 150, 200, 300];
 export type Cast = 'bolt' | 'spell';
-export interface PlayerInfo { id: string; name: string; color: number; bot: boolean; host: boolean; team: number; el: [ElemId, ElemId] }
+export interface PlayerInfo { id: string; name: string; color: number; bot: boolean; host: boolean; team: number; el: [ElemId, ElemId]; hero: HeroId }
 /** Répartition des équipes : les humains d'abord, pour que les potes jouent ensemble. */
 export function teamsFor(players: { bot: unknown }[], mode: Mode): number[] {
   if (mode === 'ffa') return players.map((_, i) => i);
@@ -25,7 +32,8 @@ export type ClientMsg =
   | { t: 'join'; code: string }
   | { t: 'leave' }
   | { t: 'bot'; add: boolean }
-  | { t: 'settings'; lives?: number; mode?: Mode; maxPct?: number }
+  | { t: 'settings'; lives?: number; mode?: Mode; maxPct?: number; map?: MapId; bots?: BotLevel }
+  | { t: 'hero'; h: HeroId }
   | { t: 'start' }
   | { t: 'elems'; e: ElemId[] }
   /** position de son propre corps (la page fait sa physique) ; st : bits d'état (voir SnapRow) */
@@ -42,9 +50,9 @@ export const S = { ground: 1, dash: 2, stun: 4, shield: 8, out: 16, burn: 32, ro
 export type ServerMsg =
   | { t: 'welcome'; id: string; token: string }
   | { t: 'lobby'; code: string; players: PlayerInfo[]; settings: Settings; phase: 'lobby' | 'play' }
-  | { t: 'start'; players: PlayerInfo[]; lives: number; spawn: { x: number; y: number; z: number; yaw: number }; /** ms avant le top départ */ at: number }
+  | { t: 'start'; players: PlayerInfo[]; lives: number; map: MapId; maxPct: number; spawn: { x: number; y: number; z: number; yaw: number }; /** ms avant le top départ */ at: number }
   | { t: 'snap'; p: SnapRow[] }
-  | { t: 'stats'; s: [string, number, number][] }    // [id, jauge %, vies]
+  | { t: 'stats'; s: [string, number, number][] }    // [id, jauge % (ou dégâts reçus en élimination), vies]
   | { t: 'atk'; id: string; k: Cast; e: ElemId }       // pour animer les autres
   | { t: 'proj'; pid: number; owner: string; e: ElemId; s: number; x: number; y: number; z: number; dx: number; dy: number; dz: number }
   | { t: 'boom'; pid: number; e: ElemId; x: number; y: number; z: number }
@@ -61,7 +69,7 @@ export type ServerMsg =
   | { t: 'brk'; i: number[]; full?: boolean }
   | { t: 'hit'; id: string; by: string; e: ElemId; pct: number; ix: number; iy: number; iz: number; stun: number; x: number; y: number; z: number; big: boolean;
       /** add : s'ajoute à la vitesse au lieu de la remplacer ; st/dur : effet (root, slow) */ add?: boolean; st?: 'root' | 'slow'; dur?: number }
-  | { t: 'ko'; id: string; by: string | null; lives: number; x: number; z: number; why?: 'pct' }
+  | { t: 'ko'; id: string; by: string | null; lives: number; x: number; z: number; why?: 'pct' | 'hp' }
   | { t: 'spawn'; id: string; x: number; y: number; z: number; yaw: number }
   | { t: 'end'; winner: string | null; winners: string[]; ranking: string[] }
   | { t: 'error'; msg: string }

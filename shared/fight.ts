@@ -49,7 +49,10 @@ export function applyFields(b: Body, ents: Iterable<Ent>, now: number, dt: numbe
 }
 
 /** Avance un corps de dt secondes. Renvoie true s'il vient de tomber dans l'eau profonde. */
-export function stepBody(b: Body, inp: MoveInput, dt: number, speedMul = 1): boolean {
+/** Bonus du héros : vitesse ×, sauts en l'air, recharge de l'esquive ×. */
+export interface BodyMods { speed?: number; air?: number; dash?: number }
+export function stepBody(b: Body, inp: MoveInput, dt: number, mods: BodyMods = {}): boolean {
+  const speedMul = mods.speed ?? 1, airMax = mods.air ?? 1;
   const n = Math.max(1, Math.ceil(dt / (1 / 90))), h = dt / n;
   let jump = inp.jump, dash = inp.dash;
   for (let i = 0; i < n; i++) {
@@ -62,7 +65,7 @@ export function stepBody(b: Body, inp: MoveInput, dt: number, speedMul = 1): boo
     if (dash && b.dashCd <= 0 && b.stun < .15) {
       const l = Math.hypot(mx, mz) || 1;
       b.vx = mx / l * MOVE.dash; b.vz = mz / l * MOVE.dash; if (!b.ground) b.vy = Math.max(b.vy, 2);
-      b.dashT = MOVE.dashTime; b.dashCd = MOVE.dashCd; b.stun = 0;
+      b.dashT = MOVE.dashTime; b.dashCd = MOVE.dashCd * (mods.dash ?? 1); b.stun = 0;
     }
     dash = false;
     const ice = b.ground && SURF.slip(b.x, b.z);
@@ -91,7 +94,7 @@ export function stepBody(b: Body, inp: MoveInput, dt: number, speedMul = 1): boo
     if (b.y <= g && b.vy <= 0) {
       // gros choc au sol pendant un vol : petit rebond
       if (b.stun > 0 && b.vy < -9) { b.y = g; b.vy = -b.vy * .3; }
-      else { b.y = g; b.vy = 0; b.ground = true; b.airJumps = 1; }
+      else { b.y = g; b.vy = 0; b.ground = true; b.airJumps = airMax; }
     } else if (b.y > g + .05) b.ground = false;
     if (b.y < DROWN_Y) return true;
   }
