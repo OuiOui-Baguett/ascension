@@ -97,5 +97,5 @@ export class Particles {
 
 export interface PSys { glow: Particles; soft: Particles }
 export function makeParticles(scene: THREE.Scene, high: boolean): PSys {
-  return { glow: new Particles(scene, high ? 9000 : 4000, true), soft: new Particles(scene, high ? 5000 : 2500, false) };
+  return { glow: new Particles(scene, high ? 16000 : 9000, true), soft: new Particles(scene, high ? 9000 : 5000, false) };
 }

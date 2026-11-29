@@ -25,18 +25,56 @@ export interface Kit {
   /** le modèle d'origine (pour l'instanciation) */
   raw(name: string): THREE.Group;
   heroes: Record<string, GLTF>; anims: THREE.AnimationClip[];
+  /** fichiers qui n'ont pas pu être chargés (affichés à l'écran pour comprendre) */
+  failed: string[];
+}
+
+/**
+ * Charge un modèle sans passer par des adresses data: ou blob: (souvent bloquées par
+ * l'hébergeur) : on lit le JSON, on décode nous-mêmes le tampon en base64 et on
+ * reconstruit un .glb en mémoire, que GLTFLoader lit directement. Les textures sont
+ * des fichiers à côté.
+ */
+async function fetchModel(loader: GLTFLoader, url: string): Promise<GLTF> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, { cache: attempt ? 'reload' : 'default' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const j = await res.json();
+      let bin = new Uint8Array(0);
+      const b = j.buffers?.[0];
+      if (b?.uri?.startsWith('data:')) {
+        const s = atob(b.uri.slice(b.uri.indexOf(',') + 1)); bin = new Uint8Array(s.length);
+        for (let i = 0; i < s.length; i++) bin[i] = s.charCodeAt(i);
+        delete b.uri;
+      }
+      const enc = new TextEncoder().encode(JSON.stringify(j));
+      const jl = (enc.length + 3) & ~3, bl = (bin.length + 3) & ~3, total = 12 + 8 + jl + (bl ? 8 + bl : 0);
+      const out = new Uint8Array(total), dv = new DataView(out.buffer);
+      dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+      dv.setUint32(12, jl, true); dv.setUint32(16, 0x4e4f534a, true); out.fill(0x20, 20, 20 + jl); out.set(enc, 20);
+      if (bl) { dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004e4942, true); out.set(bin, 28 + jl); }
+      const base = url.slice(0, url.lastIndexOf('/') + 1);
+      return await new Promise<GLTF>((ok, ko) => loader.parse(out.buffer, base, ok, ko));
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
 }
 
 export async function loadKit(progress: (k: number) => void): Promise<Kit> {
-  const base = import.meta.env.BASE_URL + 'kit/';
+  const base = new URL(import.meta.env.BASE_URL + 'kit/', document.baseURI).href;
+  const failed: string[] = [];
   const loader = new GLTFLoader();
   const jobs: [string, string][] = [...NATURE.map(n => ['nature', n]), ...VILLAGE.map(n => ['village', n]), ...PROPS.map(n => ['props', n])] as [string, string][];
   const out = new Map<string, THREE.Group>();
   let done = 0; const total = jobs.length + HERO_MODELS.length + 1;
   const tick = () => progress(++done / total);
-  const load = (url: string) => new Promise<GLTF>((res, rej) => loader.load(url, res, undefined, rej));
+  const load = (url: string) => fetchModel(loader, url);
   // modèles emballés en un seul JSON glTF chacun (tampons en base64) : servis partout tels quels
-  const heroP = Promise.all([...HERO_MODELS.map(n => load(`${base}heroes/${n}.json`).then(g => { tick(); return [n, g] as const; })), load(base + 'heroes/anims.json').then(g => { tick(); return g; })]);
+  // un héros qui manque ne bloque pas les autres (ni le décor)
+  const safe = <T,>(p: Promise<T>, name: string) => p.catch(e => { console.warn('modèle manquant', name, e); failed.push(`${name} (${(e as Error)?.message ?? e})`); return null; }).finally(tick);
+  const heroP = Promise.all([...HERO_MODELS.map(n => safe(load(`${base}heroes/${n}.json`), n).then(g => [n, g] as const)), safe(load(base + 'heroes/anims.json'), 'animations')]);
   // 6 téléchargements à la fois
   const queue = [...jobs];
   await Promise.all(Array.from({ length: 6 }, async () => {
@@ -53,14 +91,15 @@ export async function loadKit(progress: (k: number) => void): Promise<Kit> {
           if (mat.alphaTest > 0 || mat.transparent) { mat.alphaTest = .45; mat.transparent = false; mat.side = THREE.DoubleSide; }
         });
         out.set(name, g.scene);
-      } catch (e) { console.warn('modèle manquant', name, e); out.set(name, new THREE.Group()); }
+      } catch (e) { console.warn('modèle manquant', name, e); failed.push(`${name} (${(e as Error)?.message ?? e})`); out.set(name, new THREE.Group()); }
       tick();
     }
   }));
-  const hs = await heroP, anims = (hs.pop() as GLTF).animations, heroes = Object.fromEntries(hs as (readonly [string, GLTF])[]);
+  const hs = await heroP, animG = hs.pop() as GLTF | null, anims = animG?.animations ?? [];
+  const heroes = Object.fromEntries((hs as (readonly [string, GLTF | null])[]).filter(([, g]) => g) as [string, GLTF][]);
   return {
     get: n => (out.get(n) ?? new THREE.Group()).clone(),
     raw: n => out.get(n) ?? new THREE.Group(),
-    heroes, anims,
+    heroes, anims, failed,
   };
 }

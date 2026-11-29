@@ -43,12 +43,21 @@ const engine = new Engine(canvas, scene, camera);
 const P = makeParticles(scene, engine.quality === 'high');
 // l'éclairage « animé » est en place avant le premier rendu ; les modèles (kits CC0) se chargent avant de construire la carte
 if (!params.has('notoon')) installToon();
+// un bandeau qui montre les erreurs à l'écran (pour pouvoir me les envoyer en capture)
+function diag(msg: string) {
+  let d = document.getElementById('diag');
+  if (!d) { d = document.createElement('div'); d.id = 'diag'; document.body.appendChild(d); d.onclick = () => d!.remove(); }
+  if (d.childElementCount < 6) { const l = document.createElement('div'); l.textContent = msg; d.appendChild(l); }
+}
+addEventListener('error', e => diag(`Erreur : ${e.message}`));
+addEventListener('unhandledrejection', e => diag(`Erreur : ${(e.reason as Error)?.message ?? e.reason}`));
 let kit: Kit | undefined;
 try {
   const bar = $('#loading i');
   kit = await loadKit(k => { if (bar) bar.style.width = `${Math.round(k * 100)}%`; });
   setHeroModels(kit.heroes, kit.anims);
-} catch (e) { console.warn('modèles indisponibles', e); }
+  if (kit.failed.length) diag(`Modèles non chargés : ${kit.failed.slice(0, 4).join(', ')}${kit.failed.length > 4 ? ` et ${kit.failed.length - 4} autres` : ''}`);
+} catch (e) { diag(`Modèles indisponibles : ${(e as Error)?.message ?? e}`); }
 // la carte : construite au démarrage (l'île), reconstruite si une manche se joue sur l'autre
 let world: World = null as unknown as World;
 let worldObjs: THREE.Object3D[] = [], worldMap: MapId | '' = '';
@@ -65,7 +74,7 @@ function useMap(map: MapId) {
   worldMap = map;
   placeShowcase();
 }
-const fx = new FX(scene, P);
+const fx = new FX(scene, P); fx.cam = camera;
 const input = new Input(canvas, $('#joy'), $('#joy i'));
 for (const [id, a] of [['#b-bolt', 'bolt'], ['#b-spell', 'spell'], ['#b-jump', 'jump'], ['#b-dash', 'dash'], ['#b-swap', 'swap']]) input.bindButton($(id), a);
 const net = new Net();
@@ -81,7 +90,7 @@ fx.onTree = (e, age, on) => {
 const TEAMC = ['#3f86ff', '#ff5a5f', '#2fc46b', '#ffb020'];
 
 // ---------- portraits des héros (rendus une fois) ----------
-const PORTRAIT: Partial<Record<HeroId, string>> = {};
+const PORTRAIT: Partial<Record<HeroId, HTMLCanvasElement>> = {};
 if (kit) {
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
   r.setSize(180, 210, false); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.NeutralToneMapping;
@@ -91,7 +100,7 @@ if (kit) {
   for (const h of HERO_IDS) {
     const a = new HeroAvatar(sc, '', 7, ['feu', 'givre'], h, { label: false });
     a.root.rotation.y = Math.PI - .4; a.update(.4, 0, 0, true, false, false, true, false);
-    r.render(sc, cam); PORTRAIT[h] = r.domElement.toDataURL('image/png'); a.dispose();
+    r.render(sc, cam); const c = document.createElement('canvas'); c.width = 180; c.height = 210; c.getContext('2d')!.drawImage(r.domElement, 0, 0); PORTRAIT[h] = c; a.dispose();
   }
   r.dispose(); r.forceContextLoss();
 }
@@ -117,13 +126,15 @@ const icon = (e: ElemId) => `<span class="ico" style="--k:${ELEMS[e].color}">${I
 const mini = (e: ElemId) => `<span class="mini" style="--k:${ELEMS[e].color}" title="${ELEMS[e].name}">${ICONS[e]}</span>`;
 function renderHeroes() {
   $$('.heroes').forEach(box => {
-    box.innerHTML = HERO_IDS.map(h => `<button data-hero="${h}" class="${h === myHero ? 'on' : ''}" title="${HEROES[h].name}, ${HEROES[h].role.toLowerCase()}">${PORTRAIT[h] ? `<img src="${PORTRAIT[h]}" alt="">` : ''}<b>${HEROES[h].name}</b></button>`).join('');
-    box.querySelectorAll<HTMLElement>('[data-hero]').forEach(b => { b.onclick = () => pickHero(b.dataset.hero as HeroId); });
+    box.innerHTML = HERO_IDS.map(h => `<button data-hero="${h}" class="${h === myHero ? 'on' : ''}" title="${HEROES[h].name}, ${HEROES[h].role.toLowerCase()}"><canvas width="180" height="210"></canvas><b>${HEROES[h].name}</b></button>`).join('');
+    box.querySelectorAll<HTMLElement>('[data-hero]').forEach(b => { b.onclick = () => pickHero(b.dataset.hero as HeroId); drawPortrait(b.querySelector('canvas')!, b.dataset.hero as HeroId); });
   });
   const H = HEROES[myHero], bar = (n: number) => `<i style="--n:${n}"></i>`;
   $('.hero-card').innerHTML = `<span class="role">${H.role}</span><h2>${H.name}</h2><p>${H.pitch}</p><span class="perk">${H.perk}</span>
     <div class="bars"><span>Vitesse</span>${bar(H.bars.vit)}<span>Résistance</span>${bar(H.bars.res)}<span>Puissance</span>${bar(H.bars.pui)}<span>Agilité</span>${bar(H.bars.agi)}</div>`;
 }
+/** Les portraits sont copiés de canvas en canvas (aucune image en data: dans la page). */
+function drawPortrait(c: HTMLCanvasElement, h: HeroId) { const p = PORTRAIT[h]; const x = c.getContext('2d'); if (p && x) { x.clearRect(0, 0, c.width, c.height); x.drawImage(p, 0, 0, c.width, c.height); } }
 function renderPicker() {
   $$('.elems').forEach(box => {
     box.innerHTML = ELEM_IDS.map(id => {
@@ -294,7 +305,7 @@ function setupMatch(m: Extract<ServerMsg, { t: 'start' }>) {
   me.startAt = performance.now() + m.at; me.count = -1;
   for (const e of me.el) me.cd[e + ':spell'] = performance.now() + m.at + 2500;
   input.clear(); input.enabled = true;
-  ($('#me img') as HTMLImageElement).src = PORTRAIT[me.hero] ?? '';
+  drawPortrait($('#me canvas') as HTMLCanvasElement, me.hero);
   ($('#me .me-name') as HTMLElement).textContent = `${net.name} · ${HEROES[me.hero].name}`;
   renderSpells(); renderCards();
 }
@@ -409,7 +420,12 @@ net.onMsg = m => {
       const mineKey = `m${m.s}`;
       if (m.owner === net.id && projs.has(mineKey)) { pidKey.set(m.pid, mineKey); break; }
       const k = `p${m.pid}`; pidKey.set(m.pid, k);
-      addProj(k, m.e, m.x, m.y, m.z, m.dx, m.dy, m.dz);
+      // celui des autres part de la main de leur héros, avec un éclair
+      const om = others.get(m.owner)?.m;
+      if (om && om.root.visible) {
+        om.tip(tmpO); const far = new THREE.Vector3(m.x, m.y, m.z).addScaledVector(new THREE.Vector3(m.dx, m.dy, m.dz), 40), vd = far.sub(tmpO).normalize();
+        addProj(k, m.e, tmpO.x, tmpO.y, tmpO.z, vd.x, vd.y, vd.z); fx.muzzle(m.e, tmpO.x, tmpO.y, tmpO.z, vd);
+      } else addProj(k, m.e, m.x, m.y, m.z, m.dx, m.dy, m.dz);
       if (m.owner !== net.id) sfx.bolt(m.e, nearMe(m.x, m.z) * .7);
       break;
     }
@@ -609,7 +625,11 @@ function play(dt: number, now: number) {
     if ((input.take('bolt') || input.held.has('bolt')) && started && !frozen && now >= (me.cd[e + ':bolt'] ?? 0)) {
       me.cd[e + ':bolt'] = now + D.bolt.cd * 1000; vm?.cast('bolt'); meAv?.cast('bolt');
       if (TOUCH) { const a = assist(ex, ey, ez, 1, D.bolt.speed); if (a) { ay = a.yaw; ap = a.pitch; } }
-      const d = fwd(ay, ap); addProj(`m${me.seq + 1}`, e, ex + d.x * .7, ey - .15 + d.y * .7, ez + d.z * .7, d.x, d.y, d.z); sfx.bolt(e, 1);
+      const d = fwd(ay, ap);
+      // le projectile part de la main (3e personne) ou du bâton (1re) et file vers le réticule
+      if (prefs.fps && vm) vm.tip(tmpO); else if (meAv) meAv.tip(tmpO); else tmpO.set(ex + d.x * .7, ey - .15 + d.y * .7, ez + d.z * .7);
+      const far = new THREE.Vector3(ex, ey, ez).addScaledVector(d, 40), vd = far.sub(tmpO).normalize();
+      addProj(`m${me.seq + 1}`, e, tmpO.x, tmpO.y, tmpO.z, vd.x, vd.y, vd.z); fx.muzzle(e, tmpO.x, tmpO.y, tmpO.z, vd); sfx.bolt(e, 1);
       net.send({ t: 'atk', k: 'bolt', e, x: b.x, y: b.y, z: b.z, yaw: ay, pitch: ap, s: ++me.seq });
     }
     if (input.take('spell') && started) {

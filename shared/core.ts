@@ -510,7 +510,7 @@ export class Core {
           let dirty = false;
           for (const t of r.players) {
             if (!t.alive || t.out || (owner && t.team === owner.team && t !== owner) || t === owner) continue;
-            if (Math.hypot(t.x - p.x, t.z - p.z) > TWISTER.radius * 1.4 || t.y > p.y + 9) continue;
+            if (Math.hypot(t.x - p.x, t.z - p.z) > TWISTER.radius * 1.4 || t.y > p.y + 20) continue;
             if (this.hurt(t, owner ?? null, e.fire ? TWISTER.fireDmg : TWISTER.dmg, now)) { dirty = true; if (e.fire) t.burnUntil = now + STATUS.burn; }
           }
           if (dirty) this.stats(r);

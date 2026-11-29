@@ -71,7 +71,7 @@ h3 { font: 700 14px var(--text); color: var(--slate); margin-bottom: 8px; }
 .dock-part { background: #fff; border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 6px 0 var(--ink); padding: 10px 14px 12px; pointer-events: auto; }
 .heroes { display: flex; gap: 8px; }
 .heroes button { position: relative; width: 74px; height: 86px; border: 3px solid var(--ink); border-radius: 12px; background: var(--sky); overflow: hidden; transition: transform .1s; }
-.heroes button img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.heroes button canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .heroes button b { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ink); color: #fff; font: 400 14px/1.5 var(--display); }
 .heroes button:hover { transform: translateY(-3px); }
 .heroes button.on { background: var(--sun); transform: translateY(-6px); box-shadow: 0 6px 0 var(--ink); }
@@ -178,7 +178,7 @@ input[type=range] { accent-color: var(--ink); }
 #feed b { color: var(--c, #fff); font-weight: 800; }
 @keyframes feedIn { from { transform: translateX(20px); opacity: 0; } }
 #me { left: calc(14px + var(--safe-l)); bottom: calc(14px + var(--safe-b)); display: flex; align-items: flex-end; gap: 10px; }
-#me img { width: 78px; height: 78px; border-radius: 16px; border: 3px solid var(--ink); background: var(--sky); box-shadow: 0 5px 0 var(--ink); object-fit: cover; }
+#me canvas { width: 72px; height: 84px; border-radius: 16px; border: 3px solid var(--ink); background: var(--sky); box-shadow: 0 5px 0 var(--ink); object-fit: cover; }
 .me-info { display: flex; flex-direction: column; gap: 4px; padding-bottom: 4px; }
 .me-name { font: 400 20px var(--display); color: #fff; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
 .me-bar { position: relative; width: 230px; height: 24px; border: 3px solid var(--ink); border-radius: 10px; background: rgba(20,33,61,.75); overflow: hidden; }
@@ -260,3 +260,5 @@ input[type=range] { accent-color: var(--ink); }
   #lobby .dock { position: static; margin-top: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+#diag { position: fixed; left: 12px; bottom: 12px; z-index: 90; max-width: min(560px, 90vw); padding: 8px 12px; border-radius: 10px; background: #b3261e; color: #fff; font: 600 13px var(--text); cursor: pointer; }
+#diag div + div { margin-top: 4px; }

@@ -30,12 +30,12 @@ export function applyFields(b: Body, ents: Iterable<Ent>, now: number, dt: numbe
     const p = entPos(e, now);
     if (e.k === 'tornado') {
       const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || .01, R = TWISTER.radius * 1.5;
-      if (d > R || b.y > p.y + 9) continue;
+      if (d > R || b.y > p.y + 20) continue;
       const k = 1 - d / R;
       // aspiré vers le cœur, soulevé et entraîné en rond
       b.vx += (-dx / d * 10 - dz / d * 14 * k) * dt * 3 + (e.dx * TWISTER.speed - b.vx) * dt * 2;
       b.vz += (-dz / d * 10 + dx / d * 14 * k) * dt * 3 + (e.dz * TWISTER.speed - b.vz) * dt * 2;
-      b.vy = Math.min(11, b.vy + 44 * k * dt);
+      b.vy = Math.min(15, b.vy + 48 * k * dt);
       b.stun = Math.max(b.stun, .25); b.ground = false;
     } else if (e.k === 'hole') {
       const dx = p.x - b.x, dy = p.y - (b.y + 1), dz = p.z - b.z, d = Math.hypot(dx, dy, dz);

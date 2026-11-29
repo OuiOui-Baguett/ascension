@@ -51,13 +51,13 @@ export const ELEMS: Record<ElemId, ElemDef> = {
 };
 
 // ---------- réglages des grands sorts ----------
-export const FLAME = { len: 9, cos: Math.cos(.5), life: 1400, tick: 200, dmg: 3, kb: 3.2, scale: .045 };
-export const GEL = { radius: 6.5, delay: 650, dur: 10000, freeze: 1300, dmg: 6 };
-export const GUST = { len: 11, cos: Math.cos(.55), dmg: 4, kb: 12, scale: .1, rocket: 13 };
-export const GROVE = { delay: 450, radius: 1.8, lush: 5.5, up: 14, dmg: 8, life: 15000, treeR: 1.1, treeH: 6.5 };
-export const BLAST = { delay: 1300, radius: 6.5, dmg: 20, kb: 12, scale: .14, fire: 4.5 };
-export const HOLE = { delay: 500, life: 3400, pull: 11, accel: 26, crush: 5.5, dmg: 16, kb: 12, scale: .13, y: 2.6 };
-export const TWISTER = { delay: 600, life: 7000, speed: 3.2, radius: 2.3, tick: 450, dmg: 4, fireDmg: 7 };
+export const FLAME = { len: 11, cos: Math.cos(.5), life: 1400, tick: 200, dmg: 3, kb: 3.2, scale: .045 };
+export const GEL = { radius: 8, delay: 650, dur: 10000, freeze: 1300, dmg: 6 };
+export const GUST = { len: 14, cos: Math.cos(.55), dmg: 4, kb: 12, scale: .1, rocket: 13 };
+export const GROVE = { delay: 450, radius: 2.4, lush: 7, up: 14, dmg: 8, life: 15000, treeR: 1.1, treeH: 6.5 };
+export const BLAST = { delay: 1300, radius: 8, dmg: 20, kb: 12, scale: .14, fire: 4.5 };
+export const HOLE = { delay: 500, life: 3400, pull: 13, accel: 26, crush: 7, dmg: 16, kb: 12, scale: .13, y: 2.6 };
+export const TWISTER = { delay: 600, life: 8000, speed: 3.2, radius: 3.4, tick: 450, dmg: 4, fireDmg: 7 };
 export const STATUS = { frozen: 1300, rooted: 750, slow: 1400, burn: 1500 };
 /** Rayon d'éclaboussure des sorts de base à l'impact. */
 export const SPLASH: Record<ElemId, number> = { feu: 1.6, givre: 1.3, vent: 1.4, croissance: 1.3, explosion: 2.8, singularite: 2.6, tornade: 1.5 };

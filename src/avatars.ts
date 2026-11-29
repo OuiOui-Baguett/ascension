@@ -135,9 +135,10 @@ export class HeroAvatar {
   readonly hp: number;
   private stats: boolean;
   constructor(private scene: THREE.Scene, private name: string, color: number, public el: [ElemId, ElemId], public hero: HeroId, opts: { label?: boolean; stats?: boolean } = {}) {
-    const H = HEROES[hero], g = MODELS[H.model]; this.hp = H.hp; this.stats = opts.stats !== false;
+    const H = HEROES[hero], g = MODELS[H.model] ?? Object.values(MODELS)[0]; this.hp = H.hp; this.stats = opts.stats !== false;
     const col = new THREE.Color(COLORS[color % COLORS.length]);
-    this.model = skClone(g.scene); this.model.rotation.y = Math.PI; this.root.add(this.model);
+    // si le modèle n'a pas pu être chargé : une silhouette simple plutôt que rien
+    this.model = g ? skClone(g.scene) : new THREE.Mesh(new THREE.CapsuleGeometry(.35, 1, 6, 12), new THREE.MeshStandardMaterial({ color: col })); this.model.rotation.y = Math.PI; this.root.add(this.model);
     // garder l'équipement du héros, cacher le reste ; la cape prend la couleur du joueur
     const keep = new Set(H.gear);
     this.model.traverse(o => {
