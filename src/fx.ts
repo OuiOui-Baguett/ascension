@@ -110,7 +110,7 @@ function energyMat(core: THREE.Color, edge: THREE.Color) {
     fragmentShader: `uniform float t; uniform float a; uniform vec3 c0; uniform vec3 c1; varying vec3 vN; varying vec3 vV; varying vec3 vP; varying float vZ; ${NOISE}
       void main(){ float f = abs(dot(vN, vV)); float n = fbm(vP * 2.2 + vec3(0., -t * 2.5, t));
         float k = smoothstep(.15, .95, f * .8 + n * .5);
-        vec3 col = mix(c1, c0, k); float al = (pow(f, 1.4) * .85 + n * .35) * a * ${NEARGL};
+        vec3 col = mix(c1, c0, k); float al = (pow(clamp(f, 0., 1.), 1.4) * .85 + n * .35) * a * ${NEARGL};
         gl_FragColor = vec4(col * al, al); }`,
   });
 }
@@ -138,7 +138,7 @@ class Trail {
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
       uniforms: { c: { value: color }, a: { value: 1 } },
       vertexShader: 'attribute float aT; attribute float aS; varying float vT; varying float vS; varying float vZ; void main(){ vT = aT; vS = aS; vec4 mv = modelViewMatrix * vec4(position, 1.); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform vec3 c; uniform float a; varying float vT; varying float vS; varying float vZ; void main(){ float k = pow(1. - vT, 1.6) * pow(1. - abs(vS), .7) * a * smoothstep(.9, 3.5, vZ); gl_FragColor = vec4(mix(c, vec3(3.), (1. - abs(vS)) * (1. - vT) * .35) * k, k); }',
+      fragmentShader: 'uniform vec3 c; uniform float a; varying float vT; varying float vS; varying float vZ; void main(){ float k = pow(clamp(1. - vT, 0., 1.), 1.6) * pow(clamp(1. - abs(vS), 0., 1.), .7) * a * smoothstep(.9, 3.5, vZ); gl_FragColor = vec4(mix(c, vec3(3.), (1. - abs(vS)) * (1. - vT) * .35) * k, k); }',
     }));
     this.mesh.frustumCulled = false; scene.add(this.mesh);
   }
@@ -683,7 +683,7 @@ export class FX {
       vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `uniform float t; varying vec2 vP; ${NOISE}
         void main(){ float r = length(vP), a = atan(vP.y, vP.x);
-          float s = fbm(vec3(a * 2.5 + r * 1.2 - t * 4., r * 1.4, t * .4)); s = pow(s, 1.5) * 1.6;
+          float s = fbm(vec3(a * 2.5 + r * 1.2 - t * 4., r * 1.4, t * .4)); s = pow(clamp(s, 0., 1.), 1.5) * 1.6;
           float f = smoothstep(5.6, 2.2, r) * smoothstep(1.7, 2.1, r);
           vec3 c = mix(vec3(.9, .35, 2.), vec3(3.2, 2.2, 3.6), smoothstep(3.2, 1.8, r));
           gl_FragColor = vec4(c * (.25 + s), f * (.35 + s * .65)); }`,

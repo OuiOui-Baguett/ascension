@@ -4,7 +4,7 @@
 // sans jamais descendre sous un plancher net (avant : on tombait à une image pixelisée).
 // ============================================================
 import * as THREE from 'three';
-import { Effect, EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
+import { BlendFunction, Effect, EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
 
 export type Quality = 'high' | 'medium' | 'low';
 export const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -17,10 +17,12 @@ class ClampHDR extends Effect {
   constructor() {
     super('ClampHDR', `void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
       vec3 c = inputColor.rgb;
-      if (any(isnan(c)) || any(isinf(c))) c = vec3(0.);
+      // test au niveau des bits : les GPU Apple (Metal) compilent en « fast math » et suppriment isnan()/isinf()
+      uvec3 u = floatBitsToUint(c) & 0x7f800000u;
+      if (u.x == 0x7f800000u || u.y == 0x7f800000u || u.z == 0x7f800000u) c = vec3(0.);
       c = max(c, vec3(0.)); float m = max(c.r, max(c.g, c.b)); if (m > 8.) c *= 8. / m;
-      outputColor = vec4(c, inputColor.a);
-    }`);
+      outputColor = vec4(c, 1.);
+    }`, { blendFunction: BlendFunction.SRC });   // SRC : sinon le mélange par défaut remet le pixel invalide (NaN × 0 = NaN)
   }
 }
 export class Engine {

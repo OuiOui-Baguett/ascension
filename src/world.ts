@@ -183,7 +183,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal); vW = aW; vPlz = aPlz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vWp; varying vec3 vWn; varying vec4 vW; varying float vPlz; uniform float uT; uniform sampler2D tGrass, tSand, tRock, tPave, tPlaza; ${stateGLSL} ${GLSL_NOISE}
-        vec3 tri(sampler2D t, vec3 p, vec3 n, float s){ vec3 b = pow(abs(n), vec3(4.)); b /= b.x + b.y + b.z; return texture2D(t, p.zy / s).rgb * b.x + texture2D(t, p.xz / s).rgb * b.y + texture2D(t, p.xy / s).rgb * b.z; }`)
+        vec3 tri(sampler2D t, vec3 p, vec3 n, float s){ vec3 b = pow(abs(n), vec3(4.)); b /= max(1e-4, b.x + b.y + b.z); return texture2D(t, p.zy / s).rgb * b.x + texture2D(t, p.xz / s).rgb * b.y + texture2D(t, p.xy / s).rgb * b.z; }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec2 wuv = vWp.xz;
           // deux échelles mélangées pour casser la répétition
@@ -317,7 +317,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
           vec3 base = vec3(.11, .3, .07), tip = mix(vec3(.5, .82, .24), vec3(.66, .9, .3), vR);
           tip = mix(tip, vec3(.3, .72, .2), vSt.a * .7);
           vec3 col = mix(base, tip, smoothstep(0., 1., vH)) * (.55 + .45 * vH);
-          col += vec3(.95, .85, .45) * pow(vH, 3.) * .18;
+          col += vec3(.95, .85, .45) * pow(clamp(vH, 0., 1.), 3.) * .18;
           // brûlé : chaume noir ; en feu : pointes incandescentes ; gelé : givre blanc
           col = mix(col, vec3(.05, .04, .035), vSt.g);
           col = mix(col, vec3(4., 1.2, .25) * (.7 + .3 * sin(uT * 14. + vR * 30.)), vSt.r * smoothstep(.2, 1., vH));
