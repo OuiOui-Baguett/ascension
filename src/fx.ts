@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { terrainH } from '../shared/island';
 import { ELEMS, TWISTER, HOLE, entPos, type ElemId, type Ent } from '../shared/elements';
 import type { PSys } from './particles';
+import { LabFX, type LabName, type LabOpts } from './labfx/lab';
 
 const rnd = Math.random;
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
@@ -175,7 +176,19 @@ export class FX {
     (['boom', 'ball', 'flame', 'smoke'] as FBK[]).forEach(fbTex);
     for (let i = 0; i < 4; i++) { const l = new THREE.PointLight('#ffffff', 0, 30, 1.7); scene.add(l); this.lights.push({ l, t: 1, life: 1, i0: 0, tag: '' }); }
   }
+  private labFx: LabFX | null = null;
+  /** Effet stylisé VFX.LAB (voir src/labfx). */
+  lab(name: LabName, x: number, y: number, z: number, scale = 1, o: LabOpts = {}) {
+    if (!this.cam) return;
+    if (!this.labFx) this.labFx = new LabFX(this.scene, this.cam);
+    this.labFx.play(name, x, y, z, scale, o);
+  }
+  /** Compile d'avance les shaders des effets VFX.LAB (sinon petit à-coup au premier sort de chaque type). */
+  prewarmLab() {
+    for (const n of ['Meteor Strike', 'Black Hole', 'Frost Nova', 'Petal Storm', 'Holy Smite'] as LabName[]) this.lab(n, 0, -400, 0, .01, { from: 1 });
+  }
   update(dt: number) {
+    this.labFx?.update(dt);
     if (this.cam) this.cam.getWorldPosition(this.camP);
     for (let i = this.live.length - 1; i >= 0; i--) if (!this.live[i].update(dt)) this.live.splice(i, 1);
     const now = Date.now();
@@ -413,6 +426,10 @@ export class FX {
   /** Annonce : cercles de runes au point visé (et dans le ciel pour l'Explosion). */
   cast(e: ElemId, x: number, y: number, z: number, r: number, ms: number) {
     const g = glowOf(e, 2.6), [c0, c1] = HUE[e];
+    // effets VFX.LAB calés pour tomber pile au moment où le sort frappe
+    const gy = Math.max(0, terrainH(x, z));
+    if (e === 'explosion') this.lab('Meteor Strike', x, gy, z, Math.max(2.2, r / 2.6), { from: 1 - ms / 1000, yaw: rnd() * 6.28 });
+    if (e === 'singularite') this.lab('Black Hole', x, gy + .2, z, 2.4, { from: -ms / 1000 + .15, hue: 272 });
     if (e === 'explosion') {
       // runes géantes dans le ciel, puis un météore tombe en diagonale
       this.rune(x, y + 22, z, r * 1.8, g, ms, { spin: 1.2, hold: .25 });
@@ -448,6 +465,7 @@ export class FX {
     }
   }
   gel(x: number, y: number, z: number, r: number) {
+    this.lab('Frost Nova', x, Math.max(0, terrainH(x, z)), z, Math.max(1.6, r / 3));
     this.ring(x, y + .1, z, r * 1.3, C(2.2, 3.4, 4), .6);
     this.shock(x, y + .5, z, r * .9, C(1.6, 2.6, 3.4), .45);
     this.flash(x, y + 1, z, r * .6, C(1.6, 2.4, 3), .3);
@@ -512,6 +530,7 @@ export class FX {
   }
   /** Le bosquet : des racines géantes jaillissent, une pluie de pétales. */
   grove(x: number, y: number, z: number, r: number) {
+    this.lab('Petal Storm', x, Math.max(0, terrainH(x, z)), z, Math.max(1.4, r / 2.6), { hue: 135, speed: 1.3 });
     this.ring(x, y + .1, z, r * 1.5, C(1.4, 3.6, .9), .8);
     this.flash(x, y + 1, z, 2.6, C(1.2, 3, .7), .35);
     this.light(x, y + 2, z, C(1.4, 3.6, .8), 30, 16, .8);
@@ -557,6 +576,7 @@ export class FX {
   }
   /** Fin du trou noir : implosion, puis déflagration violette. */
   crush(x: number, y: number, z: number, r: number) {
+    this.lab('Holy Smite', x, Math.max(0, terrainH(x, z)), z, Math.max(1.6, r / 3), { hue: 280, from: .3 });
     this.flash(x, y, z, r * 1.3, C(3.4, 1.6, 5), .45);
     this.light(x, y, z, C(2.4, 1, 4), 70, r * 4, .8);
     this.shock(x, y, z, r * 2, C(2.6, 1.1, 4.4), .7);

@@ -81,7 +81,7 @@ function useMap(map: MapId) {
   worldMap = map;
   placeShowcase();
 }
-const fx = new FX(scene, P); fx.cam = camera;
+const fx = new FX(scene, P); fx.cam = camera; setTimeout(() => fx.prewarmLab(), 1500);
 const input = new Input(canvas, $('#joy'), $('#joy i'));
 for (const [id, a] of [['#b-bolt', 'bolt'], ['#b-spell', 'spell'], ['#b-jump', 'jump'], ['#b-dash', 'dash'], ['#b-swap', 'swap']]) input.bindButton($(id), a);
 const net = new Net();
