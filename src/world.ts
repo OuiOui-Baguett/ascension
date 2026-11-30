@@ -13,7 +13,7 @@ import { GROVE } from '../shared/elements';
 import type { PSys } from './particles';
 import { structure, buildForest, buildLife, M as DM } from './decor';
 import type { Kit } from './kit';
-import { buildHouse, propFor, kitForest, kitGround, makeLiving, villageClutter } from './village';
+import { buildHouse, propFor, kkFor, kitForest, kitGround, makeLiving, villageClutter } from './village';
 
 const rnd = (() => { let s = 11; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 export const std = (color: THREE.ColorRepresentation, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, metalness: 0, ...o });
@@ -187,11 +187,14 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec2 wuv = vWp.xz;
           // deux échelles mélangées pour casser la répétition
-          vec3 tg = texture2D(tGrass, wuv / 3.).rgb * .62 + texture2D(tGrass, wuv / 13. + .37).rgb * .38;
+          vec3 tg = texture2D(tGrass, wuv / 4.).rgb * .6 + texture2D(tGrass, wuv / 15. + .37).rgb * .4;
+          // prairies façon peinture : grandes taches jaune-vert et vert-bleu, comme les prés de Genshin
+          float mdw = vnoise(wuv * .028 + 3.1), mdw2 = vnoise(wuv * .061 - 1.7);
+          tg *= mix(vec3(1.), vec3(1.16, 1.08, .62), smoothstep(.5, .82, mdw)) * mix(vec3(1.), vec3(.84, 1.02, 1.1), smoothstep(.55, .85, mdw2));
           vec3 ts = texture2D(tSand, wuv / 4.).rgb * .6 + texture2D(tSand, wuv / 15. + .21).rgb * .4;
           vec3 tr = tri(tRock, vWp, vWn, 5.);
           vec3 tp = texture2D(tPave, wuv / 3.).rgb;
-          vec3 tq = texture2D(tPlaza, wuv / 5.5).rgb;
+          vec3 tq = texture2D(tPlaza, wuv / 3.2).rgb;
           vec3 alb = tg * vec3(.95, 1.05, .8) * vW.x + ts * vec3(1.08, 1.02, .95) * vW.y + tr * vW.z + tp * vec3(1.05, 1., .95) * vW.w;
           alb = mix(alb, tq * vec3(1.06, 1.02, .96), vPlz);
           diffuseColor.rgb *= alb * 1.12;
@@ -328,7 +331,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
     });
     const bladeM = mk(false), flowerM = mk(true);
     // herbe allégée : moins de brins, un peu plus larges, sur un sol texturé qui fait le reste
-    const dens = quality === 'high' ? 15 : quality === 'medium' ? 8 : 4, TILE = 8;
+    const dens = quality === 'high' ? 10 : quality === 'medium' ? 5 : 3, TILE = 8;   // île agrandie : même nombre de brins au total
     const blocked = (x: number, z: number) => SOLIDS.some(s => s.k === 'c' ? Math.hypot(x - s.x, z - s.z) < s.r + .1 : x > s.x0 - .1 && x < s.x1 + .1 && z > s.z0 - .1 && z < s.z1 + .1);
     for (let tz = G.z0; tz < G.z0 + G.h; tz += TILE) for (let tx = G.x0; tx < G.x0 + G.w; tx += TILE) {
       const off: number[] = [], dat: number[] = [], fOff: number[] = [], fDat: number[] = [];
@@ -452,7 +455,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
     if (s.tag === 'arbre' || s.tag === 'sapin' || s.tag === 'mur' || s.tag === 'toit' || s.tag === 'socle' || s.tag === 'linteau' || s.tag === 'fontaine') return;
     if (s.grp && byGrp.has(s.grp)) { breakables.set(idx, byGrp.get(s.grp)!); return; }
     if (kit && s.tag !== 'rocher') {
-      const k = (s.tag === 'maison' || s.tag === 'tour') && s.k === 'b' && s.meta ? buildHouse(kit, s, DM.stone) : propFor(kit, s);
+      const k = s.mdl ? kkFor(kit, s, anim) : (s.tag === 'maison' || s.tag === 'tour') && s.k === 'b' && s.meta ? buildHouse(kit, s, DM.stone) : propFor(kit, s);
       if (k) { if (s.brk) { scene.add(k); breakables.set(idx, k); if (s.grp) byGrp.set(s.grp, k); } else kitG.add(k); return; }
     }
     const deco = structure(s, anim);
@@ -533,6 +536,17 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
   // ---------- buissons, fleurs hautes, coquillages ----------
   const bushM = std('#356f24', { roughness: .95 }), bush2 = std('#4a8f2e', { roughness: .95 });
   if (kit) { kitGround(kit, scene, quality === 'low' || city); if (!city) villageClutter(kit, kitG); }
+  // d'autres îles à l'horizon : montagnes boisées KayKit posées au large (décor seulement, noyées dans la brume)
+  if (kit && !city) {
+    const far = ['kk_mountain_B_grass_trees', 'kk_mountain_A_grass_trees', 'kk_mountain_C_grass_trees', 'kk_mountain_B_grass_trees', 'kk_mountain_A_grass_trees', 'kk_mountain_C_grass_trees'];
+    far.forEach((n, i) => {
+      // loin et à moitié noyées : on ne voit que les sommets boisés, pas le socle hexagonal du modèle
+      const a = i / far.length * Math.PI * 2 + .5 + Math.sin(i * 7.1) * .3, r = 300 + (i % 3) * 55, sc = 22 + (i % 3) * 5;
+      const o = kit.get(n); o.position.set(Math.cos(a) * r, -sc * .55, Math.sin(a) * r); o.rotation.y = i * 1.7; o.scale.setScalar(sc);
+      o.traverse(m => { const mm = m as THREE.Mesh; if (mm.isMesh) { mm.castShadow = false; mm.receiveShadow = false; } });
+      kitG.add(o);
+    });
+  }
   // la Cité : les bâtiments fusionnés et destructibles bloc par bloc
   const cv = city && kit ? buildCity(scene, kit, tex) : null;
   if (cv) for (const [i, g] of cv.breakables) breakables.set(i, g as THREE.Group);

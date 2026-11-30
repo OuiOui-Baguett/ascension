@@ -17,6 +17,10 @@ export const VILLAGE = ['Wall_Plaster_Straight', 'Wall_Plaster_Window_Wide_Round
   'WindowShutters_Thin_Round_Open', 'Window_Thin_Round1', 'Prop_MetalFence_Ornament', 'Prop_Chimney2', 'Balcony_Cross_Straight', 'Corner_ExteriorWide_Brick', 'Wall_Plaster_Straight_Base'];
 export const HERO_MODELS = ['Knight', 'Barbarian', 'Mage', 'Rogue', 'Rogue_Hooded'];
 export const WEAPONS = ['w_staff', 'w_sword', 'w_axe', 'w_dagger', 'w_crossbow'];
+/** Bâtiments et décor KayKit Medieval Hexagon (CC0), convertis par tools/kk2json.py */
+export const HEX = ['kk_castle', 'kk_tower_B', 'kk_tower_A', 'kk_barracks', 'kk_church', 'kk_archeryrange', 'kk_tavern', 'kk_market', 'kk_lumbermill', 'kk_blacksmith', 'kk_home_A', 'kk_home_B', 'kk_windmill', 'kk_well', 'kk_tent',
+  'kk_flag_red', 'kk_target', 'kk_weaponrack', 'kk_wheelbarrow', 'kk_resource_lumber', 'kk_crate_A_big', 'kk_barrel', 'kk_sack',
+  'kk_mountain_A_grass_trees', 'kk_mountain_B_grass_trees', 'kk_mountain_C_grass_trees'];
 export const PROPS = ['Stall_Empty', 'Stall_Cart_Empty', 'Barrel', 'Barrel_Apples', 'Crate_Wooden', 'Chest_Wood', 'Bench', 'Cauldron', 'Anvil', 'FarmCrate_Apple', 'FarmCrate_Carrot',
   'WeaponStand', 'Dummy', 'Lantern_Wall', 'Bucket_Wooden_1', 'Pot_1', 'Vase_2', 'Table_Large', 'Stool', 'Banner_1_Cloth', 'Torch_Metal'];
 
@@ -69,7 +73,7 @@ export async function loadKit(progress: (k: number) => void): Promise<Kit> {
   const base = new URL(import.meta.env.BASE_URL + 'kit/', document.baseURI).href;
   const failed: string[] = [];
   const loader = new GLTFLoader();
-  const jobs: [string, string][] = [...NATURE.map(n => ['nature', n]), ...VILLAGE.map(n => ['village', n]), ...PROPS.map(n => ['props', n])] as [string, string][];
+  const jobs: [string, string][] = [...NATURE.map(n => ['nature', n]), ...VILLAGE.map(n => ['village', n]), ...PROPS.map(n => ['props', n]), ...HEX.map(n => ['hex', n])] as [string, string][];
   const out = new Map<string, THREE.Group>();
   let done = 0; const total = jobs.length + HERO_MODELS.length + WEAPONS.length + 1;
   const tick = () => progress(++done / total);

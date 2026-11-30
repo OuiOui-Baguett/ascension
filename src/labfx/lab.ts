@@ -8,7 +8,7 @@ import * as THREE from 'three';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const V = (window as any).VFX;
 
-export type LabName = 'Frost Nova' | 'Black Hole' | 'Toon Blast' | 'Petal Storm' | 'Flame Pillar' | 'Meteor Strike' | 'Thunder Strike'
+export type LabName = 'Speed Rush' | 'Dash Trail' | 'Level Up' | 'Frost Nova' | 'Black Hole' | 'Toon Blast' | 'Petal Storm' | 'Flame Pillar' | 'Meteor Strike' | 'Thunder Strike'
   | 'Arcane Comet' | 'Spiral Ward' | 'Holy Smite' | 'Tidal Geyser' | 'Rift Portal' | 'Nova Beam' | 'Mending Aura';
 
 export interface LabOpts {
@@ -83,6 +83,19 @@ export class LabFX {
     if (!inst.layers.length) return;
     g.visible = false; // montré après sa première mise à jour (sinon une image d'état non initialisé)
     this.scene.add(g); this.live.push(inst);
+  }
+  /** Un seul calque d'un effet, utilisable comme pièce détachée (ex. la boule de feu dessinée d'un projectile). */
+  part(name: LabName, layer: string, over: Record<string, unknown> = {}, hue?: number) {
+    if (!this.ok) return null;
+    const P = V.data.PRESETS.find((p: any) => p.name === name); if (!P) return null;
+    let proj: any; try { proj = P.build(); } catch { return null; }
+    if (hue != null) recolor(proj, hue, 1);
+    const l = proj.layers.find((x: any) => x.name === layer); if (!l || !(l.type === 'mesh' || l.type === 'particles' || l.type === 'ribbon')) return null;
+    Object.assign(l, over);
+    const f = l.type === 'particles' ? new V.fx.ParticleFX(this.eng) : l.type === 'ribbon' ? new V.fx.RibbonFX(this.eng) : new V.fx.MeshFX(this.eng);
+    try { f.sync(l); } catch { return null; }
+    if (f.mat) nearFade(f.mat); f.obj.frustumCulled = false;
+    return { obj: f.obj as THREE.Object3D, update: (t: number) => { try { f.update(l, t, this.eng); } catch { /* */ } }, dispose: () => { try { f.dispose(); } catch { /* */ } } };
   }
   update(dt: number) {
     for (let i = this.live.length - 1; i >= 0; i--) {

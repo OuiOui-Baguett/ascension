@@ -11,7 +11,7 @@ import { CITY_SOLIDS, cityH, cityGrassy, cityLand, PLAZA } from './city';
 export const DROWN_Y = -0.9;
 
 /** Taille de l'île principale (1 = première version). */
-export const ISLE = 2.6;
+export const ISLE = 3.3;
 const S = ISLE;
 /** Les positions du décor sont écrites pour l'île d'origine (1,9) puis agrandies d'autant. */
 export const K = ISLE / 1.9;
@@ -65,6 +65,8 @@ export type Solid =
   | ({ k: 'b'; x0: number; z0: number; x1: number; z1: number } & SolidCommon);
 interface SolidCommon {
   base: number; top: number; tag: string; brk?: boolean; gone?: boolean; grp?: string; rot?: number; meta?: HouseMeta;
+  /** modèle KayKit à poser (bâtiments de l'île) et son échelle */
+  mdl?: string; sc?: number;
   /** s'effondre quand au moins `need` des obstacles `on` (indices) sont détruits : étage du dessus, toit, linteau */
   dep?: { on: number[]; need: number };
   /** position dans la liste des obstacles de sa carte */
@@ -73,7 +75,7 @@ interface SolidCommon {
 /** Une maison du village : largeur w (selon x) et profondeur d en mètres (multiples de 2), style, côté de la porte. */
 export interface HouseMeta { w: number; d: number; style: 'colombage' | 'brique' | 'tour'; door: 'n' | 's' | 'e' | 'w' }
 /** Ce qui peut voler en éclats (Explosion, tornade). */
-export const BREAKABLE = new Set(['mur', 'toit', 'linteau', 'fontaine', 'cabane', 'maison', 'cabanon', 'chariot', 'caisse', 'caisse2', 'muret', 'colonne', 'arche', 'coffre', 'tonneau', 'barriere', 'etal', 'tour', 'moulin', 'arbre', 'sapin', 'tente', 'puits', 'epave']);
+export const BREAKABLE = new Set(['bat', 'mur', 'toit', 'linteau', 'fontaine', 'cabane', 'maison', 'cabanon', 'chariot', 'caisse', 'caisse2', 'muret', 'colonne', 'arche', 'coffre', 'tonneau', 'barriere', 'etal', 'tour', 'moulin', 'arbre', 'sapin', 'tente', 'puits', 'epave']);
 /** L'herbe pousse ici (le reste est du sable) : sert à la fois au dessin et au feu. */
 function islandGrassy(x: number, z: number) {
   const di = Math.hypot(x - ISLET.x, z - ISLET.z) / isletR(Math.atan2(z - ISLET.z, x - ISLET.x));
@@ -174,6 +176,35 @@ const ISLE_SOLIDS: Solid[] = [
   ...TREES.map(([x, z]) => cyl(x, z, .42, 6.5, 'arbre')),
   ...PINES.map(([x, z]) => cyl(x, z, .32, 7, 'sapin')),
 ];
+// ---- Bâtiments KayKit (Medieval Hexagon Pack, CC0) posés dans les espaces libres de l'île agrandie ----
+// [modèle, échelle, largeur, profondeur, hauteur (m), tag] — les plus gros d'abord ; « fort » = indestructible
+const KK: [string, number, number, number, number, string][] = [
+  ['kk_castle', 5.5, 10.4, 11.8, 21, 'fort'], ['kk_tower_B', 5, 5.6, 6.4, 12, 'fort'], ['kk_barracks', 5.5, 7.6, 8.2, 8.5, 'bat'],
+  ['kk_church', 6, 6, 6.6, 9.5, 'bat'], ['kk_archeryrange', 5, 8, 7.4, 8.5, 'bat'], ['kk_tavern', 5.5, 6.1, 7, 7.4, 'bat'],
+  ['kk_market', 5, 8.6, 6.3, 4.6, 'bat'], ['kk_lumbermill', 5, 6.6, 6.4, 6.2, 'bat'], ['kk_tower_A', 5, 4.7, 5.5, 10.5, 'fort'],
+  ['kk_blacksmith', 5, 6.2, 6, 4.8, 'bat'], ['kk_home_B', 6, 5, 6.3, 7.4, 'bat'], ['kk_windmill', 6, 6.4, 4.4, 6.8, 'bat'],
+  ['kk_home_A', 6, 4.5, 4.9, 5.4, 'bat'], ['kk_home_B', 6, 5, 6.3, 7.4, 'bat'], ['kk_well', 4, 2.4, 2.8, 3.2, 'bat'],
+  ['kk_tent', 6, 3, 3, 3, 'bat'], ['kk_tent', 6, 3, 3, 3, 'bat'],
+];
+{
+  let seed = 7; const rr = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const free = (x0: number, z0: number, x1: number, z1: number) => !ISLE_SOLIDS.some(o => o.k === 'c'
+    ? o.x > x0 - o.r && o.x < x1 + o.r && o.z > z0 - o.r && o.z < z1 + o.r
+    : o.x0 < x1 && o.x1 > x0 && o.z0 < z1 && o.z1 > z0);
+  for (const [mdl, sc, w0, d0, h, tag] of KK) {
+    for (let tries = 0; tries < 400; tries++) {
+      const a = rr() * Math.PI * 2, R = shoreR(a), r = R * (.25 + rr() * .45), cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+      const rot = Math.round(rr() * 4) * Math.PI / 2, turned = Math.abs(Math.sin(rot)) > .5, w = turned ? d0 : w0, d = turned ? w0 : d0, m = 2.4;
+      if (Math.hypot(cx - HILL.x, cz - HILL.z) < 11 + Math.max(w, d) / 2) continue;                     // pas sur la colline
+      if (Math.abs(cx - BRIDGE.x) < 6 && cz > 0) continue;                                              // dégager l'accès au pont
+      const hs = [islandH(cx - w / 2, cz - d / 2), islandH(cx + w / 2, cz - d / 2), islandH(cx - w / 2, cz + d / 2), islandH(cx + w / 2, cz + d / 2), islandH(cx, cz)];
+      if (Math.min(...hs) < .45 || Math.max(...hs) - Math.min(...hs) > 1.1) continue;                  // sur la terre et assez plat
+      if (!free(cx - w / 2 - m, cz - d / 2 - m, cx + w / 2 + m, cz + d / 2 + m)) continue;
+      const sol = box(cx / K, cz / K, w, d, h, tag); sol.mdl = mdl; sol.sc = sc; sol.rot = rot; ISLE_SOLIDS.push(sol);
+      break;
+    }
+  }
+}
 for (const s of ISLE_SOLIDS) if (BREAKABLE.has(s.tag)) s.brk = true;
 // les deux piliers d'une arche tombent ensemble
 ISLE_SOLIDS.filter(s => s.tag === 'arche').forEach((s, i) => { s.grp = 'arche' + (i >> 1); });
@@ -224,7 +255,7 @@ function mapDef(id: MapId, h: MapDef['h'], grassy: MapDef['grassy'], land: MapDe
   return { id, h, grassy, land, solids, spawns, buckets: buckets(solids), deps };
 }
 const MAPS: Record<MapId, MapDef> = {
-  ile: mapDef('ile', islandH, islandGrassy, islandLand, ISLE_SOLIDS, spawnsFor(ISLE_SOLIDS, 0, 0, 17.5, (x, z) => Math.hypot(x - HILL.x, z - HILL.z) < 8.5)),
+  ile: mapDef('ile', islandH, islandGrassy, islandLand, ISLE_SOLIDS, spawnsFor(ISLE_SOLIDS, 0, 0, 17.5 * ISLE / 2.6, (x, z) => Math.hypot(x - HILL.x, z - HILL.z) < 8.5)),
   cite: mapDef('cite', cityH, cityGrassy, cityLand, CITY_SOLIDS, spawnsFor(CITY_SOLIDS, PLAZA.x, PLAZA.z, 16, (x, z) => cityLand(x, z).edge > .85)),
 };
 let CUR = MAPS.ile;

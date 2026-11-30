@@ -33,7 +33,7 @@ interface HitOpt { up?: number; iy?: number; add?: boolean; st?: 'root' | 'slow'
 
 const BOT_NAMES = ['Coco', 'Mangue', 'Tiki', 'Corail', 'Moussaillon', 'Bernique', 'Requin', 'Pagaie'];
 /** Solidité du décor : un bloc de mur encaisse quelques sorts avant de céder. */
-const SOLID_HP: Record<string, number> = { mur: 42, toit: 55, linteau: 50, fontaine: 40, maison: 80, tour: 110, moulin: 80, cabane: 50, arbre: 30, sapin: 30, caisse: 6, caisse2: 10, tonneau: 6, etal: 14, chariot: 18, barriere: 8, muret: 28, colonne: 26, arche: 30, coffre: 10, tente: 12, puits: 26, epave: 30 };
+const SOLID_HP: Record<string, number> = { bat: 95, mur: 42, toit: 55, linteau: 50, fontaine: 40, maison: 80, tour: 110, moulin: 80, cabane: 50, arbre: 30, sapin: 30, caisse: 6, caisse2: 10, tonneau: 6, etal: 14, chariot: 18, barriere: 8, muret: 28, colonne: 26, arche: 30, coffre: 10, tente: 12, puits: 26, epave: 30 };
 /** Dégâts d'un sort de base au décor qu'il touche. */
 const STRUCT: Record<ElemId, number> = { explosion: 60, feu: 12, givre: 8, vent: 6, croissance: 8, singularite: 12, tornade: 8 };
 /** Les bots « faciles » : visent moins bien, tirent moins, réagissent plus lentement. */

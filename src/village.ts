@@ -51,6 +51,22 @@ export function living(mat: THREE.Material, u: LivingU, kind: 'leaf' | 'wood' | 
 }
 
 /** Pose une copie d'un modèle (avec ses matériaux partagés). */
+/** Un bâtiment KayKit posé sur sa boîte de collision ; ailes de moulin, roues et scies tournent. */
+export function kkFor(kit: Kit, s: Solid, anim: ((t: number, dt: number) => void)[]): THREE.Group | null {
+  if (!s.mdl || s.k !== 'b') return null;
+  const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
+  const g0 = Math.min(terrainH(s.x0, s.z0), terrainH(s.x1, s.z0), terrainH(s.x0, s.z1), terrainH(s.x1, s.z1), terrainH(cx, cz)) - .05;
+  const g = new THREE.Group(), o = place(kit, s.mdl, cx, g0, cz, s.rot ?? 0, s.sc ?? 5); g.add(o);
+  o.traverse(n => {
+    const m = n as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; }
+    if (/fan|wheel|_saw/.test(n.name)) { const spin = /saw/.test(n.name) ? 6 : /wheel/.test(n.name) ? -1.2 : .9; anim.push((_t, dt) => { n.rotation.z += spin * dt; }); }
+  });
+  // un socle de pierre sous le bâtiment, pour qu'il ne flotte jamais sur une pente
+  const w = s.x1 - s.x0, d = s.z1 - s.z0, top = Math.max(terrainH(s.x0, s.z0), terrainH(s.x1, s.z0), terrainH(s.x0, s.z1), terrainH(s.x1, s.z1));
+  if (top - g0 > .25) { const b = new THREE.Mesh(new THREE.BoxGeometry(w * .82, top - g0 + .6, d * .82), new THREE.MeshStandardMaterial({ color: '#8d8478', roughness: .95 })); b.position.set(cx, g0 + (top - g0) / 2 - .3, cz); b.receiveShadow = true; g.add(b); }
+  return g;
+}
+
 function place(kit: Kit, name: string, x: number, y: number, z: number, ry = 0, s = 1) {
   const o = kit.get(name); o.position.set(x, y, z); o.rotation.y = ry; o.scale.setScalar(s); return o;
 }

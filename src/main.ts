@@ -496,7 +496,7 @@ net.onMsg = m => {
     }
     case 'ko': {
       const boom = m.why === 'pct' || m.why === 'hp', slain = m.why === 'hp';
-      if (boom) { const o2 = others.get(m.id); fx.beam(m.x, terrainH(m.x, m.z), m.z, colorOf(o2?.info.color ?? 0)); sfx.ko(); } else { fx.splash(m.x, m.z); sfx.splash(nearMe(m.x, m.z)); }
+      if (boom) { const o2 = others.get(m.id); fx.beam(m.x, terrainH(m.x, m.z), m.z, colorOf(o2?.info.color ?? 0)); fx.lab('Thunder Strike', m.x, Math.max(0, terrainH(m.x, m.z)), m.z, 1.15); sfx.ko(); } else { fx.splash(m.x, m.z); sfx.splash(nearMe(m.x, m.z)); }
       const o = others.get(m.id); if (o) o.lives = m.lives;
       const who = `<b style="--c:${colorHex(m.id)}">${esc(m.id === net.id ? 'Toi' : nameOf(m.id))}</b>`;
       const byw = m.by ? `<b style="--c:${colorHex(m.by)}">${esc(m.by === net.id ? 'Toi' : nameOf(m.by))}</b>` : '';
@@ -512,6 +512,7 @@ net.onMsg = m => {
     case 'spawn': {
       const o = others.get(m.id);
       fx.beam(m.x, terrainH(m.x, m.z), m.z, colorOf(o?.info.color ?? 0));
+      if (m.id !== net.id) fx.lab('Rift Portal', m.x, Math.max(0, terrainH(m.x, m.z)), m.z, .7, { speed: 1.7, yaw: m.yaw ?? 0 });
       if (m.id === net.id) { world.follow(m.x, m.z); me.body = newBody(m.x, m.y, m.z); me.yaw = m.yaw; me.pitch = -.3; me.alive = true; }
       else if (o) o.buf = [];
       break;

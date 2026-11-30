@@ -173,10 +173,10 @@ export class FX {
   onTree: (e: Ent, age: number, add: boolean) => void = () => {};
   constructor(private scene: THREE.Scene, private P: PSys) {
     RUNE_BIG = runeTexture(7, 'big'); RUNE_SMALL = runeTexture(31, 'small');
-    (['boom', 'ball', 'flame', 'smoke'] as FBK[]).forEach(fbTex);
     for (let i = 0; i < 4; i++) { const l = new THREE.PointLight('#ffffff', 0, 30, 1.7); scene.add(l); this.lights.push({ l, t: 1, life: 1, i0: 0, tag: '' }); }
   }
   private labFx: LabFX | null = null;
+  private labReady() { if (!this.cam) return false; if (!this.labFx) this.labFx = new LabFX(this.scene, this.cam); return this.labFx.ok; }
   /** Effet stylisé VFX.LAB (voir src/labfx). */
   lab(name: LabName, x: number, y: number, z: number, scale = 1, o: LabOpts = {}) {
     if (!this.cam) return;
@@ -185,7 +185,7 @@ export class FX {
   }
   /** Compile d'avance les shaders des effets VFX.LAB (sinon petit à-coup au premier sort de chaque type). */
   prewarmLab() {
-    for (const n of ['Meteor Strike', 'Black Hole', 'Frost Nova', 'Petal Storm', 'Holy Smite'] as LabName[]) this.lab(n, 0, -400, 0, .01, { from: 1 });
+    for (const n of ['Meteor Strike', 'Black Hole', 'Frost Nova', 'Petal Storm', 'Holy Smite', 'Toon Blast', 'Spiral Ward', 'Thunder Strike', 'Rift Portal'] as LabName[]) this.lab(n, 0, -400, 0, .01, { from: 1 });
   }
   update(dt: number) {
     this.labFx?.update(dt);
@@ -319,10 +319,15 @@ export class FX {
     const halo = sprite(c1.clone().multiplyScalar(.9), 1.5); g.add(halo);
     let spin: THREE.Object3D | null = null;
     let energy: THREE.ShaderMaterial | null = null;
-    let ball: Flip | null = null;
+    // boule de feu dessinée façon anime (calques « Fireball » + « Hot core » du Toon Blast de VFX.LAB)
+    const balls: { obj: THREE.Object3D; update(t: number): void; dispose(): void }[] = [];
+    const ball = { frame: (t: number) => { for (const b of balls) b.update(t); }, dispose: () => { for (const b of balls) b.dispose(); } };
     if (e === 'feu' || e === 'explosion') {
-      ball = new Flip('ball', e === 'explosion' ? C(2.1, 1.7, 1.2) : C(1.9, 1.3, 1), e === 'explosion' ? 1.9 : 1.5); g.add(ball.sprite); parts.push(ball.sprite);
+      if (this.labReady()) {
+      const k = e === 'explosion' ? .62 : .5, hold = { start: 0, dur: 1e4, pos: [0, 0, 0], sizeCurve: [{ t: 0, v: 1 }, { t: 1, v: 1 }], visCurve: [{ t: 0, v: 1 }, { t: 1, v: 1 }] };
+      for (const [layer, s0] of [['Fireball', k], ['Hot core', k * .55]] as const) { const pt = this.labFx!.part('Toon Blast', layer, { ...hold, size: [s0, s0, s0] }); if (pt) { g.add(pt.obj); balls.push(pt); } }
       halo.scale.setScalar(1); (halo.material as THREE.SpriteMaterial).color.multiplyScalar(.5);
+      }
     } else if (e === 'givre') {
       const shard = new THREE.Mesh(new THREE.OctahedronGeometry(.22, 0), new THREE.MeshBasicMaterial({ color: C(2.4, 3.6, 4.4), toneMapped: false })); shard.scale.set(.75, .75, 2.6); g.add(shard); spin = shard;
       for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.OctahedronGeometry(.09, 0), add(C(1.6, 2.6, 3.4))); s.position.set(Math.cos(i * 2.1) * .3, Math.sin(i * 2.1) * .3, -.25); s.scale.set(.6, .6, 2); shard.add(s); }
@@ -358,7 +363,7 @@ export class FX {
         trail.mesh.visible = true; trail.push(cur, this.camP);
         halo.scale.setScalar((ball ? .9 : 1.5) * (1 + Math.sin(t * 25) * .12));
         if (energy) energy.uniforms.t.value = t;
-        if (ball) ball.frame(t * 40);
+        if (ball) ball.frame(t);
         if (spin) spin.rotation.z += dt * (e === 'givre' ? 8 : 16);
         const n = Math.ceil(dt * 120);
         for (let i = 0; i < n; i++) {
@@ -384,19 +389,16 @@ export class FX {
     this.ring(x, y + .05, z, big ? 5 : 2.4, c1, big ? .5 : .32);
     switch (e) {
       case 'feu': {
-        this.flip('boom', x, y + .3, z, 3.4 * ks, .85, { glow: .9, grow: .25 });
-        if (!near) this.flip('smoke', x, y + .8, z, 3, 1.8, { color: C(.42, .38, .35), rise: 1.1, grow: .5, delay: .25 });
-        const gy = Math.max(.02, terrainH(x, z));
-        for (let i = 0; i < 3; i++) { const a = rnd() * 6.28, d = .5 + rnd() * .9; this.flip('flame', x + Math.cos(a) * d, gy + .55, z + Math.sin(a) * d, 1.3 + rnd() * .5, 1.4 + rnd() * .8, { loop: true, fps: 34 + rnd() * 10, color: C(1.5, 1.3, 1.2) }); }
-        this.burst(x, y, z, 12, { c0: C(4, 2.2, .5), c1: C(1.3, .2, .02), speed: 6, life: .5, s0: .5, s1: .1, shape: 0, grav: -1.5 }); this.burst(x, y, z, 24, { c0: C(5, 2, .4), speed: 10, life: .9, s0: .09, grav: 8 }); break; }
+        // explosion dessinée (Toon Blast de VFX.LAB, centrée à 1,2 m de haut dans l'effet d'origine)
+        const k = near ? .32 : .5; this.lab('Toon Blast', x, y - 1.2 * k, z, k, { from: .08, speed: 1.2 });
+        this.burst(x, y, z, 12, { c0: C(4, 2.2, .5), c1: C(1.3, .2, .02), speed: 6, life: .5, s0: .5, s1: .1, shape: 0, grav: -1.5 });
+        break; }
       case 'givre': this.burst(x, y, z, 34, { c0: C(2.2, 3.4, 4), speed: 7, life: .7, s0: .22, s1: .03, shape: 2, grav: 10 }); this.burst(x, y, z, 10, { c0: C(.85, .95, 1), soft: true, speed: 2, life: 1, s0: .6, s1: 1.6, shape: 0, a0: .5, grav: 0 }); if (!near) this.shards(x, y, z, 7, 1.1); break;
       case 'vent': this.ring(x, y, z, 3.4, C(1.4, 1.6, 1.5), .4, UP); this.burst(x, y, z, 20, { c0: C(.95, 1, .97), soft: true, speed: 6, life: .6, s0: .6, s1: 1.5, shape: 0, a0: .35, grav: 0 }); break;
       case 'croissance': this.burst(x, y, z, 34, { c0: C(.35, .8, .2), soft: true, speed: 5, life: 1.1, s0: .2, s1: .14, shape: 2, a0: 1, grav: 6 }); this.burst(x, y, z, 14, { c0: C(1.4, 3.6, 1), speed: 4, life: .6 }); break;
       case 'explosion':
         this.shock(x, y, z, 3.6, C(3.6, 2, .7), .45);
-        this.flip('boom', x, y + .6, z, 7 * ks, 1.05, { glow: 1.1, grow: .2 });
-        for (let i = 0; i < 3; i++) { const a = rnd() * 6.28; this.flip('boom', x + Math.cos(a) * 1.6, y + .4 + rnd(), z + Math.sin(a) * 1.6, (3.6 + rnd() * 1.5) * ks, .8, { glow: .8, delay: .05 + i * .06 }); }
-        if (!near) this.flip('smoke', x, y + 1.5, z, 6.5, 2.4, { color: C(.36, .32, .3), rise: 1.6, grow: .6, delay: .3 });
+        { const k = near ? .55 : 1; this.lab('Toon Blast', x, y - 1.2 * k, z, k, { from: .08 }); }
         this.burst(x, y, z, 36, { c0: C(5, 3.4, 1.4), speed: 15, life: 1, s0: .11, grav: 10 });
         this.debris(x, y + .2, z, 6, 9); this.scorch(x, z, 2.2); break;
       case 'singularite': this.ring(x, y, z, 3.4, C(2.4, 1, 4), .4, UP); this.burst(x, y, z, 34, { c0: C(2.4, 1.1, 4), speed: -7, life: .4, s0: .16, spread: 5 }); this.shock(x, y, z, 1.8, C(2.4, 1, 4), .3); break;
@@ -429,6 +431,7 @@ export class FX {
     // effets VFX.LAB calés pour tomber pile au moment où le sort frappe
     const gy = Math.max(0, terrainH(x, z));
     if (e === 'explosion') this.lab('Meteor Strike', x, gy, z, Math.max(2.2, r / 2.6), { from: 1 - ms / 1000, yaw: rnd() * 6.28 });
+    if (e === 'tornade') this.lab('Spiral Ward', x, gy, z, 1.5, { from: -ms / 1000 + .2, hue: 172 });
     if (e === 'singularite') this.lab('Black Hole', x, gy + .2, z, 2.4, { from: -ms / 1000 + .15, hue: 272 });
     if (e === 'explosion') {
       // runes géantes dans le ciel, puis un météore tombe en diagonale
@@ -559,11 +562,7 @@ export class FX {
     this.ring(x, y + .3, z, r * 1.8, C(5, 3.5, 1.6), .45);
     this.shock(x, y + 1, z, r * 1.9, C(2.2, 1.2, .4), .6);
     this.scorch(x, z, r * 1.3);
-    // la boule de feu : une énorme explosion au centre, une couronne d'explosions autour, puis le champignon
-    this.flip('boom', x, y + r * .7, z, r * 2.6, 1.5, { glow: 1.2, grow: .3 });
-    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + rnd() * .5, d = r * (.5 + rnd() * .35); this.flip('boom', x + Math.cos(a) * d, y + 1 + rnd() * r * .4, z + Math.sin(a) * d, r * (1 + rnd() * .5), 1.1, { glow: .9, delay: .04 + rnd() * .3 }); }
-    for (let i = 0; i < 5; i++) this.flip('smoke', x + (rnd() - .5) * r * .6, y + r * (.6 + i * .35), z + (rnd() - .5) * r * .6, r * (1.6 + i * .25), 3.4, { color: C(.34, .3, .28), rise: 2.2 + i * .5, grow: .7, delay: .35 + i * .12 });
-    for (let i = 0; i < 6; i++) { const a = rnd() * 6.28, d = r * (.3 + rnd() * .8), gy = Math.max(.02, terrainH(x + Math.cos(a) * d, z + Math.sin(a) * d)); this.flip('flame', x + Math.cos(a) * d, gy + 1.1, z + Math.sin(a) * d, 2.4 + rnd() * 1.2, 2.5 + rnd() * 1.5, { loop: true, fps: 32, color: C(1.5, 1.3, 1.2), delay: .3 }); }
+    this.lab('Toon Blast', x, y - 1.2 * r / 3, z, r / 3, { from: .08, speed: .85 });
     // colonne et chapeau de fumée
     for (let i = 0; i < 30; i++) {
       const h = rnd(), a = rnd() * 6.28, rr = (h > .7 ? r * 1.1 : r * .35) * Math.sqrt(rnd());
