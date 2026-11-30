@@ -262,3 +262,60 @@ input[type=range] { accent-color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 #diag { position: fixed; left: 12px; bottom: 12px; z-index: 90; max-width: min(560px, 90vw); padding: 8px 12px; border-radius: 10px; background: #b3261e; color: #fff; font: 600 13px var(--text); cursor: pointer; }
 #diag div + div { margin-top: 4px; }
+
+/* ===== téléphone ===== */
+#joyhint, #lookhint { display: none; }
+.touch #pause { display: none !important; }
+.touch .el-desc { display: none !important; }
+#l-players li .mini { flex: none; }
+/* paysage : tout doit tenir sans faire défiler */
+@media (pointer: coarse) and (max-height: 540px) {
+  .logo { font-size: 40px; -webkit-text-stroke: 8px var(--ink); text-shadow: 0 5px 0 var(--ink); }
+  .top { padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) 0 calc(12px + var(--safe-l)); }
+  .chip { padding: 6px 12px; font-size: 13px; }
+  #title .play { left: auto; right: calc(14px + var(--safe-r)); top: calc(54px + var(--safe-t)); width: min(300px, 40vw); gap: 8px; }
+  #title .play .name span { display: none; }
+  #title .play input { padding: 8px 12px; font-size: 16px; }
+  .cta { padding: 10px 16px; font-size: 18px; }
+  .cta.small { padding: 8px 12px; font-size: 15px; }
+  .dock { left: calc(12px + var(--safe-l)); right: auto; bottom: calc(10px + var(--safe-b)); width: calc(100vw - min(300px, 40vw) - 50px - var(--safe-l) - var(--safe-r)); flex-direction: column; align-items: flex-start; gap: 8px; }
+  .dock-part { padding: 6px 10px 8px; border-radius: 12px; box-shadow: 0 4px 0 var(--ink); }
+  .dock-part h3 { font-size: 13px; margin-bottom: 4px; }
+  .heroes { gap: 6px; } .heroes button { width: 54px; height: 62px; border-width: 2.5px; } .heroes button b { font-size: 11px; }
+  .heroes button.on { transform: translateY(-3px); }
+  .elems { gap: 6px; } .elems button { width: 38px; height: 38px; } .elems button .ico svg { width: 20px; height: 20px; }
+  #lobby .dock { display: none; }
+  #lobby .room { padding: 4px 12px 6px; } #lobby .room b { font-size: 30px; } #lobby .room small { display: none; }
+  #lobby .side { position: absolute; left: calc(12px + var(--safe-l)); top: calc(96px + var(--safe-t)); bottom: calc(10px + var(--safe-b)); width: 42vw; max-height: none; margin: 0; padding: 10px 12px; overflow: auto; }
+  #lobby .rules { position: absolute; right: calc(12px + var(--safe-r)); top: calc(10px + var(--safe-t)); bottom: calc(10px + var(--safe-b)); width: calc(58vw - 50px - var(--safe-l) - var(--safe-r)); margin: 0; padding: 10px 12px; gap: 8px; overflow: auto; }
+  #lobby h2 { font-size: 20px; }
+  #l-players li { padding: 3px 8px 3px 4px; } #l-players li span { font-size: 15px; }
+  .map { min-height: 64px; padding: 8px; } .map b { font-size: 19px; } .map span { display: none; }
+  .opt { font-size: 13px; }
+  #start { position: sticky; bottom: 0; }
+  /* en jeu */
+  #me { left: calc(10px + var(--safe-l)); top: calc(8px + var(--safe-t)); bottom: auto; gap: 6px; transform-origin: left top; transform: scale(.68); }
+  #team { transform: translateX(-50%) scale(.8); transform-origin: center top; max-width: 70vw; }
+  #feed { top: calc(46px + var(--safe-t)); } #feed div { font-size: 11px; padding: 3px 8px; }
+  #center b { font-size: 40px; -webkit-text-stroke: 8px var(--ink); } #center span { font-size: 13px; }
+  .touch #joyhint { display: block; position: absolute; left: calc(70px + var(--safe-l)); bottom: calc(60px + var(--safe-b)); width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 3px dashed rgba(255,255,255,.55); background: rgba(20,33,61,.18); }
+  .touch #joyhint i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: rgba(255,255,255,.55); }
+  .touch #joyhint span, .touch #lookhint span { position: absolute; left: 50%; bottom: -22px; transform: translateX(-50%); white-space: nowrap; font: 700 12px var(--text); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .touch #lookhint { display: block; position: absolute; left: 50%; top: 62%; width: 1px; height: 1px; transition: opacity .6s; }
+  .touch #lookhint.gone, .touch #joyhint.gone { opacity: 0; transition: opacity .6s; }
+  .pad.xl { width: 100px; height: 100px; }
+}
+/* portrait : les menus restent utilisables (on ne demande de tourner le téléphone qu'en jeu) */
+@media (orientation: portrait) and (max-width: 700px) {
+  .touch #rotate { display: none; }
+  .touch.playing #rotate { display: grid; }
+  #title, #lobby { overflow-y: auto; }
+  #title .play, #title .dock, #lobby .side, #lobby .rules, #lobby .dock { position: static; width: auto; max-height: none; margin: 12px calc(12px + var(--safe-r)) 0 calc(12px + var(--safe-l)); }
+  #title .dock { flex-direction: column; align-items: stretch; padding-bottom: 20px; }
+  #title .top, #lobby .top { position: static; }
+  .logo { font-size: 44px; }
+  #title .top, #lobby .top { flex-wrap: wrap; gap: 8px; } .top .corner { margin-left: auto; }
+  .heroes { flex-wrap: wrap; } .heroes button { width: 58px; height: 68px; }
+  .elems { flex-wrap: wrap; }
+  #lobby .rules { padding-bottom: 14px; margin-bottom: 20px; }
+}

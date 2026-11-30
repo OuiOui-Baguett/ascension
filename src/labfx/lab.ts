@@ -50,6 +50,8 @@ function nearFade(m: THREE.Material) {
 }
 
 export class LabFX {
+  /** téléphone / qualité basse : moitié moins de particules */
+  static lite = false;
   private eng: any; private live: Inst[] = [];
   readonly ok: boolean;
   constructor(private scene: THREE.Scene, camera: THREE.Camera) {
@@ -75,6 +77,7 @@ export class LabFX {
     for (const l of proj.layers) {
       if (l.visible === false || !(l.type === 'particles' || l.type === 'ribbon' || l.type === 'mesh')) continue;
       if (o.only && !o.only(l)) continue;
+      if (LabFX.lite && l.type === 'particles' && typeof l.count === 'number') l.count = Math.max(4, Math.ceil(l.count * .45));
       const f = l.type === 'particles' ? new V.fx.ParticleFX(this.eng) : l.type === 'ribbon' ? new V.fx.RibbonFX(this.eng) : new V.fx.MeshFX(this.eng);
       try { f.sync(l); } catch { continue; }
       if (f.mat) nearFade(f.mat);

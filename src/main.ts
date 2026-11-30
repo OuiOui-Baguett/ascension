@@ -10,6 +10,7 @@ import '@fontsource/rubik/800.css';
 import './style.css';
 import * as THREE from 'three';
 import { Engine, TOUCH } from './engine';
+import { LabFX } from './labfx/lab';
 import { buildWorld, type World } from './world';
 import { FX, glowOf, colOf } from './fx';
 import { makeParticles } from './particles';
@@ -81,7 +82,7 @@ function useMap(map: MapId) {
   worldMap = map;
   placeShowcase();
 }
-const fx = new FX(scene, P); fx.cam = camera; setTimeout(() => fx.prewarmLab(), 1500);
+const fx = new FX(scene, P); fx.cam = camera; LabFX.lite = engine.quality === 'low'; setTimeout(() => fx.prewarmLab(), 1500);
 const input = new Input(canvas, $('#joy'), $('#joy i'));
 for (const [id, a] of [['#b-bolt', 'bolt'], ['#b-spell', 'spell'], ['#b-jump', 'jump'], ['#b-dash', 'dash'], ['#b-swap', 'swap']]) input.bindButton($(id), a);
 const net = new Net();
@@ -213,7 +214,21 @@ function center(big: string, small = '', ms = 1400) {
   c.classList.remove('pop'); void c.offsetWidth; c.classList.add('on', 'pop');
   clearTimeout(centerT); if (ms > 0) centerT = window.setTimeout(() => c.classList.remove('on'), ms);
 }
+/** Téléphone : plein écran et paysage dès qu'on lance une partie (Android ; sur iPhone, l'écran d'accueil fait pareil). */
+function phoneFullscreen() {
+  if (!TOUCH || document.fullscreenElement) return;
+  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  try {
+    const pr = el.requestFullscreen?.({ navigationUI: 'hide' } as FullscreenOptions);
+    pr?.then(() => (window.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => {})).catch(() => {});
+    if (!pr) el.webkitRequestFullscreen?.();
+  } catch { /* refusé : on joue dans la page */ }
+}
+// aides tactiles : « Bouge » et « Glisse pour viser » s'effacent dès qu'on a utilisé chaque côté
+if (TOUCH) $('#c').addEventListener('pointerdown', e => { $(e.clientX < innerWidth * .45 ? '#joyhint' : '#lookhint').classList.add('gone'); });
 function show(s: 'title' | 'lobby' | 'end' | 'play') {
+  if (s === 'play') { $('#joyhint').classList.remove('gone'); $('#lookhint').classList.remove('gone'); }
+  document.documentElement.classList.toggle('playing', s === 'play');
   for (const id of ['#title', '#lobby', '#end']) $(id).classList.add('hidden');
   $('#hud').classList.toggle('hidden', s !== 'play' && s !== 'end');
   if (s !== 'play') $('#' + s).classList.remove('hidden');
@@ -235,9 +250,9 @@ function begin() {
   if (nameIn.value.trim() && nameIn.value.trim() !== net.name) net.setName(nameIn.value.trim());
   if (input.touch) { document.documentElement.requestFullscreen?.().catch(() => {}); (window.screen as any).orientation?.lock?.('landscape')?.catch?.(() => {}); }
 }
-$('#train').onclick = () => { begin(); training = 3; net.send({ t: 'create' }); };
-$('#create').onclick = () => { begin(); training = 0; net.send({ t: 'create' }); };
-$('#join').onclick = () => { begin(); const c = ($('#code') as HTMLInputElement).value.trim().toUpperCase(); if (c.length === 4) net.send({ t: 'join', code: c }); else toast('Le code fait 4 lettres.'); };
+$('#train').onclick = () => { phoneFullscreen(); begin(); training = 3; net.send({ t: 'create' }); };
+$('#create').onclick = () => { phoneFullscreen(); begin(); training = 0; net.send({ t: 'create' }); };
+$('#join').onclick = () => { phoneFullscreen(); begin(); const c = ($('#code') as HTMLInputElement).value.trim().toUpperCase(); if (c.length === 4) net.send({ t: 'join', code: c }); else toast('Le code fait 4 lettres.'); };
 $('#snd').onclick = () => { setMuted(!isMuted()); $('#snd').textContent = isMuted() ? 'Son coupé' : 'Son activé'; };
 function renderKeys() {
   const k = (a: Action) => input.binds[a].map(c => `<kbd>${esc(keyLabelOf(c))}</kbd>`).join(' ') || '<kbd>—</kbd>';
@@ -256,7 +271,7 @@ $$('[data-bots]').forEach(b => b.onclick = () => net.send({ t: 'settings', bots:
 $('#addbot').onclick = () => net.send({ t: 'bot', add: true });
 $('#rmbot').onclick = () => net.send({ t: 'bot', add: false });
 $('#leave').onclick = () => { net.send({ t: 'leave' }); lobby = null; screen = 'title'; show('title'); };
-$('#start').onclick = () => { audioUnlock(); net.send({ t: 'start' }); };
+$('#start').onclick = () => { phoneFullscreen(); audioUnlock(); net.send({ t: 'start' }); };
 $$('[data-l]').forEach(b => b.onclick = () => { if (lobby) net.send({ t: 'settings', lives: lobby.settings.lives + +b.dataset.l! }); });
 $$('[data-mx]').forEach(b => b.onclick = () => {
   if (!lobby) return; const i = MAX_PCT_CHOICES.indexOf(lobby.settings.maxPct ?? 150);
