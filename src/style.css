@@ -319,3 +319,17 @@ input[type=range] { accent-color: var(--ink); }
   .elems { flex-wrap: wrap; }
   #lobby .rules { padding-bottom: 14px; margin-bottom: 20px; }
 }
+
+/* ===== téléphone, 2e passe ===== */
+html.touch, html.touch body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+html.touch input { -webkit-user-select: text; user-select: text; }
+.t-only { display: none !important; } .touch .t-only { display: flex !important; } .touch .k-only { display: none !important; }
+/* boutons : taille réglable et zone de toucher plus large que le dessin */
+.touch #btns { transform: scale(var(--pad, 1)); transform-origin: right bottom; }
+.pad::before { content: ''; position: absolute; inset: -10px; border-radius: 50%; }
+@media (pointer: coarse) and (max-height: 540px) {
+  /* salon : le bouton Quitter reste toujours visible (il était caché sous le panneau des règles) */
+  #lobby .top { position: relative; z-index: 3; }
+  #lobby .rules { top: calc(52px + var(--safe-t)); }
+  #lobby .corner .chip { background: var(--coral); color: #fff; }
+}

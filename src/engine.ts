@@ -30,13 +30,17 @@ export class Engine {
   ratio: number; private maxRatio: number; private minRatio: number;
   private acc = 0; private frames = 0; private warm = 0; private good = 0;
   onShadows: (on: boolean) => void = () => {};
+  lost: (() => void) | null = null;
   constructor(canvas: HTMLCanvasElement, public scene: THREE.Scene, public camera: THREE.PerspectiveCamera) {
     this.quality = qp === 'low' || qp === 'medium' || qp === 'high' ? qp : TOUCH ? 'low' : 'high';
     const dpr = devicePixelRatio || 1;
-    this.maxRatio = Math.min(dpr, this.quality === 'low' ? 1.5 : 2);
-    this.minRatio = Math.min(this.maxRatio, TOUCH ? 1.3 : 1);
-    this.ratio = this.maxRatio;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' });
+    // téléphone : on démarre à 1 pixel par point et on descend jusqu'à 0,65 si ça rame (fluidité avant finesse)
+    this.maxRatio = Math.min(dpr, TOUCH ? 1.25 : this.quality === 'low' ? 1.5 : 2);
+    this.minRatio = Math.min(this.maxRatio, TOUCH ? .65 : 1);
+    this.ratio = TOUCH ? Math.min(1, this.maxRatio) : this.maxRatio;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, depth: true, powerPreference: 'high-performance' });
+    // iPhone : si la mémoire graphique déborde, on prévient au lieu de figer l'écran
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost?.(); });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = this.quality !== 'low';
@@ -51,7 +55,7 @@ export class Engine {
     // seul ce qui dépasse 1 (sorts, flammes, éclats) s'illumine : le décor reste net et coloré
     const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.15, luminanceSmoothing: .3, intensity: .85, radius: .65, resolutionScale: TOUCH ? .5 : 1 } as any);
     this.composer.addPass(new EffectPass(camera, bloom, new HueSaturationEffect({ saturation: .24 }), new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }), new BrightnessContrastEffect({ contrast: .07 }),
-      new VignetteEffect({ darkness: .32, offset: .3 }), ...(msaa ? [] : [new SMAAEffect({ preset: TOUCH ? SMAAPreset.LOW : SMAAPreset.HIGH })])));
+      new VignetteEffect({ darkness: .32, offset: .3 }), ...(msaa || TOUCH ? [] : [new SMAAEffect({ preset: SMAAPreset.HIGH })])));
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -70,9 +74,9 @@ export class Engine {
     if (this.acc < 1) return;
     const fps = this.frames / this.acc; this.acc = 0; this.frames = 0;
     if (fps < 45 && this.ao?.enabled) { this.ao.enabled = false; this.good = 0; }
-    else if (fps < 50 && this.ratio > this.minRatio) { this.ratio = Math.max(this.minRatio, this.ratio - .15); this.good = 0; this.resize(); }
+    else if (fps < (TOUCH ? 52 : 50) && this.ratio > this.minRatio) { this.ratio = Math.max(this.minRatio, this.ratio - (fps < 35 ? .2 : .1)); this.good = 0; this.resize(); }
     else if (fps < 40 && this.renderer.shadowMap.enabled) { this.renderer.shadowMap.enabled = false; this.onShadows(false); }
-    else if (fps > 58) { if (++this.good >= 4 && this.ratio < this.maxRatio) { this.ratio = Math.min(this.maxRatio, this.ratio + .1); this.good = 0; this.resize(); } }
+    else if (fps > 58) { if (++this.good >= (TOUCH ? 6 : 4) && this.ratio < this.maxRatio) { this.ratio = Math.min(this.maxRatio, this.ratio + .1); this.good = 0; this.resize(); } }
     else this.good = 0;
   }
 }

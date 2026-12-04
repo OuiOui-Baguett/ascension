@@ -4,6 +4,7 @@
 // particules pour deux appels de dessin.
 // ============================================================
 import * as THREE from 'three';
+import { shrinkTexture } from './texmem';
 
 export interface PSpawn {
   x: number; y: number; z: number; vx?: number; vy?: number; vz?: number;
@@ -14,7 +15,7 @@ export interface PSpawn {
 /** Cases de l'atlas fx.png (4 × 4). */
 export const TEX = { glow: 0, star: 1, flame: 2, tongue: 3, fire: 4, puff: 5, cloud: 6, ring: 7, spark: 8, bright: 9, cross: 10, twirl: 11, flare: 12, dirt: 13, blob: 14, streak: 15 } as const;
 let ATLAS: THREE.Texture | null = null;
-const atlas = () => { if (!ATLAS) { ATLAS = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'tex/fx.png'); ATLAS.colorSpace = THREE.NoColorSpace; } return ATLAS; };
+const atlas = () => { if (!ATLAS) { ATLAS = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'tex/fx.png', t => shrinkTexture(t)); ATLAS.colorSpace = THREE.NoColorSpace; } return ATLAS; };
 
 export class Particles {
   points: THREE.Points; private n = 0;
@@ -119,5 +120,6 @@ export class Particles {
 
 export interface PSys { glow: Particles; soft: Particles }
 export function makeParticles(scene: THREE.Scene, high: boolean): PSys {
-  return { glow: new Particles(scene, high ? 16000 : 9000, true), soft: new Particles(scene, high ? 9000 : 5000, false) };
+  const touch = matchMedia('(pointer: coarse)').matches;
+  return { glow: new Particles(scene, high ? 16000 : touch ? 5000 : 9000, true), soft: new Particles(scene, high ? 9000 : touch ? 2500 : 5000, false) };
 }

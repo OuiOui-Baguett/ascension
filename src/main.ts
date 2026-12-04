@@ -11,6 +11,7 @@ import './style.css';
 import * as THREE from 'three';
 import { Engine, TOUCH } from './engine';
 import { LabFX } from './labfx/lab';
+import { shrinkTexture } from './texmem';
 import { buildWorld, type World } from './world';
 import { FX, glowOf, colOf } from './fx';
 import { makeParticles } from './particles';
@@ -43,6 +44,7 @@ scene.add(camera);
 const engine = new Engine(canvas, scene, camera);
 // le ciel (HDRI CC0, Poly Haven) éclaire aussi le décor : reflets et lumière ambiante teintés par le ciel
 new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'tex/sky.jpg', t => {
+  shrinkTexture(t, TOUCH ? 512 : 4096);
   t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
   const pm = new THREE.PMREMGenerator(engine.renderer); scene.environment = pm.fromEquirectangular(t).texture; scene.environmentIntensity = .75; pm.dispose();
 });
@@ -86,6 +88,12 @@ const fx = new FX(scene, P); fx.cam = camera; LabFX.lite = engine.quality === 'l
 const input = new Input(canvas, $('#joy'), $('#joy i'));
 for (const [id, a] of [['#b-bolt', 'bolt'], ['#b-spell', 'spell'], ['#b-jump', 'jump'], ['#b-dash', 'dash'], ['#b-swap', 'swap']]) input.bindButton($(id), a);
 const net = new Net();
+engine.lost = () => diag('Ton téléphone a manqué de mémoire graphique. Ferme les autres onglets puis recharge la page.');
+if (TOUCH) {
+  // iOS ignore « user-scalable=no » : on bloque nous-mêmes le zoom à deux doigts, le double-tap et le défilement en jeu
+  for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', e => { if (document.documentElement.classList.contains('playing')) e.preventDefault(); }, { passive: false });
+}
 engine.onShadows = () => { world.sun.castShadow = false; scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; }); };
 // la physique de sa propre page voit la même carte vivante que le serveur
 SURF.ice = (x, z) => world.grid.iceAt(x, z);
@@ -502,7 +510,7 @@ net.onMsg = m => {
         if (!self) {
           const a = others.get(m.by)?.buf.at(-1);
           if (a) { const rel = Math.atan2(-(a.x - b.x), -(a.z - b.z)) - me.yaw; ($('#hitdir i') as HTMLElement).style.transform = `rotate(${-rel}rad)`; hitDirT = 1; }
-          shake = Math.max(shake, m.big ? .9 : .35); hurt = m.big ? 1 : .55; sfx.hurt();
+          shake = Math.max(shake, m.big ? .9 : .35); hurt = m.big ? 1 : .55; sfx.hurt(); if (TOUCH) navigator.vibrate?.(m.big ? 40 : 15);
           if (m.st === 'root') sfx.freeze(1);
           if (m.big && !pctCfg.kill) center('Aïe !', '', 600);
         }
@@ -597,7 +605,9 @@ function aimTarget(from: THREE.Vector3, d: THREE.Vector3) {
 }
 const tmpEye = new THREE.Vector3(), tmpCam = new THREE.Vector3(), tmpR = new THREE.Vector3();
 function play(dt: number, now: number) {
-  const sens = (input.touch ? .0036 : .0021) * prefs.sens;
+  // tactile : la visée ralentit quand le réticule passe sur un adversaire (aide à la visée des FPS mobiles)
+  const onTarget = TOUCH && started0() ? nearTarget(.13) : false;
+  const sens = (input.touch ? .0036 : .0021) * prefs.sens * (onTarget ? .55 : 1);
   pendX += input.lookX * sens; pendY += input.lookY * sens * (prefs.invY ? -1 : 1); input.lookX = input.lookY = 0;
   const k = input.touch ? 1 - Math.exp(-dt * 26) : 1;
   me.yaw -= pendX * k; me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - pendY * k));
@@ -643,7 +653,9 @@ function play(dt: number, now: number) {
     let ay = me.yaw, ap = me.pitch;
     if (!prefs.fps) { const tg = aimTarget(camera.position, look3); const d = tg.clone().sub(tmpEye).normalize(); ay = Math.atan2(-d.x, -d.z); ap = Math.asin(Math.max(-1, Math.min(1, d.y))); }
     const e = me.el[me.slot], D = ELEMS[e], ex = b.x, ey = b.y + MOVE.eye, ez = b.z, frozen = b.root > 0;
-    if ((input.take('bolt') || input.held.has('bolt')) && started && !frozen && now >= (me.cd[e + ':bolt'] ?? 0)) {
+    // tir automatique (tactile) : le sort de base part tout seul quand un adversaire est dans le viseur
+    const autoFire = TOUCH && prefs.auto && nearTarget(.075, 26);
+    if ((input.take('bolt') || input.held.has('bolt') || autoFire) && started && !frozen && now >= (me.cd[e + ':bolt'] ?? 0)) {
       me.cd[e + ':bolt'] = now + D.bolt.cd * 1000; vm?.cast('bolt'); meAv?.cast('bolt');
       if (TOUCH) { const a = assist(ex, ey, ez, 1, D.bolt.speed); if (a) { ay = a.yaw; ap = a.pitch; } }
       const d = fwd(ay, ap);
@@ -742,6 +754,20 @@ function play(dt: number, now: number) {
 function pulse(sel: string) { const e = document.querySelector(sel) as HTMLElement | null; if (!e) return; e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); }
 
 /** Visée assistée (tactile). */
+const started0 = () => !!me.body && performance.now() >= me.startAt;
+/** Un adversaire visible près du centre de l'écran (angle en radians, distance max) ? */
+function nearTarget(ang: number, maxD = 34) {
+  if (!me.body) return false;
+  const f = fwd(me.yaw, me.pitch), ex = me.body.x, ey = me.body.y + MOVE.eye, ez = me.body.z;
+  for (const o of others.values()) {
+    const B = o.buf; if (!o.m || o.info.team === me.team || !B.length || B.at(-1)!.st & S.out) continue;
+    const p = o.m.root.position, dx = p.x - ex, dy = p.y + 1 - ey, dz = p.z - ez, d = Math.hypot(dx, dy, dz);
+    if (d > maxD || d < 1) continue;
+    const c = (dx * f.x + dy * f.y + dz * f.z) / d;
+    if (c > Math.cos(ang + .5 / d) && !segBlocked(ex, ey, ez, p.x, p.y + 1, p.z)) return true;
+  }
+  return false;
+}
 function assist(ex: number, ey: number, ez: number, hy = 1, speed = 0) {
   const f = fwd(me.yaw, me.pitch); let best: { yaw: number; pitch: number } | null = null, ba = .16;
   for (const o of others.values()) {

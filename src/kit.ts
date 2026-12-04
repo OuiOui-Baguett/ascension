@@ -4,6 +4,32 @@
 // ============================================================
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { shrinkTexture } from './texmem';
+
+/** Une seule texture par image, partagée par tous les modèles (avant : jusqu'à 17 copies de la même image en mémoire graphique). */
+const TEXS = new Map<string, THREE.Texture>();
+const TEX_KEYS = ['map', 'normalMap', 'emissiveMap', 'alphaMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const;
+function shareTextures(g: GLTF, base: string) {
+  const parser = g.parser as unknown as { json: { textures?: { source?: number }[]; images?: { uri?: string }[] }; associations: Map<unknown, { textures?: number }> };
+  const keyOf = (t: THREE.Texture) => {
+    const a = parser.associations.get(t), td = a?.textures != null ? parser.json.textures?.[a.textures] : undefined;
+    const im = td?.source != null ? parser.json.images?.[td.source] : undefined;
+    return im?.uri && !im.uri.startsWith('data:') ? base + im.uri : null;
+  };
+  g.scene.traverse(o => {
+    const mm = (o as THREE.Mesh).material; if (!mm) return;
+    for (const mat of ([] as THREE.Material[]).concat(mm)) for (const k of TEX_KEYS) {
+      const m = mat as unknown as Record<string, THREE.Texture | null>, t = m[k];
+      if (!t || !t.isTexture) continue;
+      const key = keyOf(t);
+      if (!key) { shrinkTexture(t); continue; }
+      const have = TEXS.get(key);
+      if (have && have !== t) { m[k] = have; (t.image as { close?: () => void } | undefined)?.close?.(); t.dispose(); }
+      else if (!have) TEXS.set(key, shrinkTexture(t));
+    }
+  });
+  return g;
+}
 
 export const NATURE = ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5', 'Pine_1', 'Pine_2', 'Pine_3', 'Pine_4', 'Pine_5', 'TwistedTree_1', 'TwistedTree_3',
   'Bush_Common', 'Bush_Common_Flowers', 'Fern_1', 'Plant_1_Big', 'Plant_7_Big', 'Flower_3_Group', 'Flower_4_Group', 'Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3',
@@ -63,7 +89,7 @@ async function fetchModel(loader: GLTFLoader, url: string): Promise<GLTF> {
       dv.setUint32(12, jl, true); dv.setUint32(16, 0x4e4f534a, true); out.fill(0x20, 20, 20 + jl); out.set(enc, 20);
       if (bl) { dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004e4942, true); out.set(bin, 28 + jl); }
       const base = url.slice(0, url.lastIndexOf('/') + 1);
-      return await new Promise<GLTF>((ok, ko) => loader.parse(out.buffer, base, ok, ko));
+      return shareTextures(await new Promise<GLTF>((ok, ko) => loader.parse(out.buffer, base, ok, ko)), base);
     } catch (e) { lastErr = e; }
   }
   throw lastErr;

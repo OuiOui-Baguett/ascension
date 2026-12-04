@@ -4,6 +4,8 @@
 // court dans les prés, décor qui vole en éclats, arbres du Bosquet.
 // ============================================================
 import * as THREE from 'three';
+import { shrinkTexture, TEX_MAX } from './texmem';
+import { TOUCH } from './engine';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { shoreR, terrainH, isGrassy, SOLIDS, PALMS, HILL, LIGHTHOUSE, MAP, type Solid } from '../shared/island';
 import { PLAZA } from '../shared/city';
@@ -84,7 +86,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
   const texCache = new Map<string, THREE.Texture>();
   const tex = (path: string, rep = 1, srgb = true) => {
     const k = path + rep; let t = texCache.get(k);
-    if (!t) { t = new THREE.TextureLoader().load(import.meta.env.BASE_URL + path); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texCache.set(k, t); }
+    if (!t) { t = new THREE.TextureLoader().load(import.meta.env.BASE_URL + path, tt => shrinkTexture(tt, path.includes('sky') ? (TOUCH ? 1024 : 4096) : TEX_MAX)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texCache.set(k, t); }
     return t;
   };
   const anim: ((t: number, dt: number) => void)[] = [];
@@ -331,7 +333,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
     });
     const bladeM = mk(false), flowerM = mk(true);
     // herbe allégée : moins de brins, un peu plus larges, sur un sol texturé qui fait le reste
-    const dens = quality === 'high' ? 10 : quality === 'medium' ? 5 : 3, TILE = 8;   // île agrandie : même nombre de brins au total
+    const dens = quality === 'high' ? 10 : quality === 'medium' ? 5 : TOUCH ? 2 : 3, TILE = 8;   // île agrandie : même nombre de brins au total
     const blocked = (x: number, z: number) => SOLIDS.some(s => s.k === 'c' ? Math.hypot(x - s.x, z - s.z) < s.r + .1 : x > s.x0 - .1 && x < s.x1 + .1 && z > s.z0 - .1 && z < s.z1 + .1);
     for (let tz = G.z0; tz < G.z0 + G.h; tz += TILE) for (let tx = G.x0; tx < G.x0 + G.w; tx += TILE) {
       const off: number[] = [], dat: number[] = [], fOff: number[] = [], fDat: number[] = [];
@@ -535,9 +537,9 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
 
   // ---------- buissons, fleurs hautes, coquillages ----------
   const bushM = std('#356f24', { roughness: .95 }), bush2 = std('#4a8f2e', { roughness: .95 });
-  if (kit) { kitGround(kit, scene, quality === 'low' || city); if (!city) villageClutter(kit, kitG); }
+  if (kit) { kitGround(kit, scene, quality === 'low' || city); if (!city && !TOUCH) villageClutter(kit, kitG); }
   // d'autres îles à l'horizon : montagnes boisées KayKit posées au large (décor seulement, noyées dans la brume)
-  if (kit && !city) {
+  if (kit && !city && !TOUCH) {
     const far = ['kk_mountain_B_grass_trees', 'kk_mountain_A_grass_trees', 'kk_mountain_C_grass_trees', 'kk_mountain_B_grass_trees', 'kk_mountain_A_grass_trees', 'kk_mountain_C_grass_trees'];
     far.forEach((n, i) => {
       // loin et à moitié noyées : on ne voit que les sommets boisés, pas le socle hexagonal du modèle
