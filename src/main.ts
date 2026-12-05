@@ -115,6 +115,8 @@ if (kit) {
   const dl = new THREE.DirectionalLight('#fff4e0', 2.6); dl.position.set(2, 3, 4); sc.add(dl);
   const cam = new THREE.PerspectiveCamera(26, 180 / 210, .1, 50); cam.position.set(0, 1.42, 3.4); cam.lookAt(0, 1.18, 0);
   for (const h of HERO_IDS) {
+    // les persos anime sont élancés : on cadre le buste plutôt que tout le corps
+    if (HEROES[h].toon) { cam.position.set(0, 1.62, 1.3); cam.lookAt(0, 1.5, 0); } else { cam.position.set(0, 1.42, 3.4); cam.lookAt(0, 1.18, 0); }
     const a = new HeroAvatar(sc, '', 7, ['feu', 'givre'], h, { label: false });
     a.root.rotation.y = Math.PI - .4; a.update(.4, 0, 0, true, false, false, true, false);
     r.render(sc, cam); const c = document.createElement('canvas'); c.width = 180; c.height = 210; c.getContext('2d')!.drawImage(r.domElement, 0, 0); PORTRAIT[h] = c; a.dispose();

@@ -41,7 +41,7 @@ export const VILLAGE = ['Wall_Plaster_Straight', 'Wall_Plaster_Window_Wide_Round
   'Wall_Plaster_Window_Thin_Round', 'Wall_UnevenBrick_Window_Thin_Round', 'Wall_Plaster_Window_Wide_Flat', 'Wall_Arch', 'Roof_RoundTiles_4x8', 'Roof_RoundTiles_6x10', 'Roof_RoundTiles_6x12',
   'Roof_RoundTiles_8x8', 'Roof_RoundTiles_8x10', 'Roof_RoundTiles_8x12', 'Roof_RoundTiles_8x14', 'Roof_Front_Brick8', 'Floor_WoodDark', 'Floor_Brick', 'WindowShutters_Wide_Round_Open',
   'WindowShutters_Thin_Round_Open', 'Window_Thin_Round1', 'Prop_MetalFence_Ornament', 'Prop_Chimney2', 'Balcony_Cross_Straight', 'Corner_ExteriorWide_Brick', 'Wall_Plaster_Straight_Base'];
-export const HERO_MODELS = ['Knight', 'Barbarian', 'Mage', 'Rogue', 'Rogue_Hooded'];
+export const HERO_MODELS = ['Knight', 'Barbarian', 'Mage', 'Rogue', 'Rogue_Hooded', 'Anime_F'];
 export const WEAPONS = ['w_staff', 'w_sword', 'w_axe', 'w_dagger', 'w_crossbow'];
 /** Bâtiments et décor KayKit Medieval Hexagon (CC0), convertis par tools/kk2json.py */
 export const HEX = ['kk_castle', 'kk_tower_B', 'kk_tower_A', 'kk_barracks', 'kk_church', 'kk_archeryrange', 'kk_tavern', 'kk_market', 'kk_lumbermill', 'kk_blacksmith', 'kk_home_A', 'kk_home_B', 'kk_windmill', 'kk_well', 'kk_tent',

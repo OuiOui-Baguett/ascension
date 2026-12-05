@@ -8,6 +8,7 @@ import { ELEMS, type ElemId } from '../shared/elements';
 import { HEROES, type HeroId } from '../shared/heroes';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { QUALITY } from './engine';
 
 export const COLORS = ['#3f86ff', '#ff4f5e', '#2fc46b', '#ffb020', '#a066ff', '#16c2c9', '#ff6fb5', '#8a9bb8'];
 export const colorOf = (i: number) => new THREE.Color(COLORS[i % COLORS.length]);
@@ -134,15 +135,52 @@ export class Viewmodel {
 // ---------- les héros animés ----------
 let MODELS: Record<string, GLTF> = {};
 let CLIPS: Record<string, THREE.AnimationClip> = {};
+/** Animations propres à un modèle (ex. le perso VRoid, dont le squelette n'a pas les mêmes noms d'os). */
+let MODEL_CLIPS: Record<string, Record<string, THREE.AnimationClip>> = {};
 /** Os du haut du corps : les animations de sort s'y superposent pendant qu'on court. */
-const UPPER = /^(spine|chest|head|upperarm|lowerarm|wrist|hand|handslot|elbowIK|handIK)/;
-export function setHeroModels(models: Record<string, GLTF>, clips: THREE.AnimationClip[]) {
-  MODELS = models; CLIPS = {};
+const UPPER = /^(spine|chest|head|upperarm|lowerarm|wrist|hand|handslot|elbowIK|handIK|J_Bip_C_(Spine|Chest|UpperChest|Neck|Head)|J_Bip_[LR]_(Shoulder|UpperArm|LowerArm|Hand))/;
+function buildClips(clips: THREE.AnimationClip[]) {
+  const out: Record<string, THREE.AnimationClip> = {};
   for (const c of clips) {
     const cc = c.clone(); cc.tracks = cc.tracks.filter(t => !t.name.startsWith('root.') || !t.name.endsWith('.position'));
-    CLIPS[c.name] = cc;
-    if (/Shoot|Chop|Throw|Spellcast_Raise/.test(c.name)) { const u = cc.clone(); u.name = c.name + '@up'; u.tracks = u.tracks.filter(t => UPPER.test(t.name)); CLIPS[u.name] = u; }
+    out[c.name] = cc;
+    if (/Shoot|Chop|Throw|Spellcast_Raise/.test(c.name)) { const u = cc.clone(); u.name = c.name + '@up'; u.tracks = u.tracks.filter(t => UPPER.test(t.name)); out[u.name] = u; }
   }
+  return out;
+}
+export function setHeroModels(models: Record<string, GLTF>, clips: THREE.AnimationClip[]) {
+  MODELS = models; CLIPS = buildClips(clips); MODEL_CLIPS = {};
+  for (const [n, g] of Object.entries(models)) if (g.animations?.length) MODEL_CLIPS[n] = buildClips(g.animations);
+}
+// ---------- rendu « anime » (perso VRoid) : aplats d'ombre + contour ----------
+let GRAD: THREE.DataTexture | null = null;
+const toonGrad = () => {
+  if (GRAD) return GRAD;
+  GRAD = new THREE.DataTexture(new Uint8Array([168, 160, 178, 255, 255, 255, 255, 255]), 2, 1);
+  GRAD.minFilter = GRAD.magFilter = THREE.NearestFilter; GRAD.generateMipmaps = false; GRAD.needsUpdate = true; return GRAD;
+};
+let OUTLINE: THREE.MeshBasicMaterial | null = null;
+/** Contour par coque inversée : épaisseur qui grandit avec la distance (lisible de loin, fin de près). */
+const outlineMat = () => {
+  if (OUTLINE) return OUTLINE;
+  OUTLINE = new THREE.MeshBasicMaterial({ color: '#2a2333', side: THREE.BackSide });
+  OUTLINE.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      { float dd = length((modelViewMatrix * vec4(0., 1., 0., 1.)).xyz); transformed += normal * clamp(dd * .0011, .0025, .03); }`);
+  };
+  return OUTLINE;
+};
+function toonify(m: THREE.Mesh) {
+  const src = m.material as THREE.MeshBasicMaterial, kind = src.name;
+  // en qualité « Fluide », pas de contour (13 000 triangles de moins par perso)
+  if (kind === 'outline') { m.material = outlineMat(); m.castShadow = false; m.receiveShadow = false; m.visible = QUALITY !== 'low'; return; }
+  if (kind === 'face' || kind === 'face_blend') {
+    const mat = src.clone(); mat.color.setScalar(.93);
+    if (kind === 'face_blend') { mat.transparent = true; mat.depthWrite = false; } else { mat.alphaTest = .5; mat.transparent = false; }
+    m.material = mat; m.castShadow = false; m.receiveShadow = false; return;
+  }
+  m.material = new THREE.MeshToonMaterial({ name: kind, map: src.map, gradientMap: toonGrad(), alphaTest: .5, side: THREE.DoubleSide });
+  m.castShadow = true; m.receiveShadow = true;
 }
 export const heroesReady = () => Object.keys(MODELS).length > 0;
 const ringGeo = new THREE.RingGeometry(.52, .66, 40).rotateX(-Math.PI / 2);
@@ -156,7 +194,7 @@ export class HeroAvatar {
   readonly hp: number;
   private stats: boolean;
   constructor(private scene: THREE.Scene, private name: string, color: number, public el: [ElemId, ElemId], public hero: HeroId, opts: { label?: boolean; stats?: boolean } = {}) {
-    const H = HEROES[hero], g = MODELS[H.model] ?? Object.values(MODELS)[0]; this.hp = H.hp; this.stats = opts.stats !== false;
+    const H = HEROES[hero], key = MODELS[H.model] ? H.model : Object.keys(MODELS)[0], g = MODELS[key]; this.hp = H.hp; this.stats = opts.stats !== false;
     const col = new THREE.Color(COLORS[color % COLORS.length]);
     // si le modèle n'a pas pu être chargé : une silhouette simple plutôt que rien
     this.model = g ? skClone(g.scene) : new THREE.Mesh(new THREE.CapsuleGeometry(.35, 1, 6, 12), new THREE.MeshStandardMaterial({ color: col })); this.model.rotation.y = Math.PI; this.root.add(this.model);
@@ -166,7 +204,9 @@ export class HeroAvatar {
       const m = o as THREE.Mesh; if (!m.isMesh) return;
       const skinned = (m as THREE.SkinnedMesh).isSkinnedMesh;
       if (!skinned && !keep.has(m.name)) { m.visible = false; return; }
-      m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+      m.frustumCulled = false;
+      if (H.toon) { toonify(m); return; }
+      m.castShadow = true; m.receiveShadow = true;
       const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.metalness = 0; mat.roughness = .62;
       if (mat.map) { mat.map.colorSpace = THREE.SRGBColorSpace; mat.map.anisotropy = 4; }
       if (/Cape/.test(m.name)) mat.color.copy(col).lerp(new THREE.Color('#ffffff'), .25).multiplyScalar(1.6);
@@ -186,7 +226,7 @@ export class HeroAvatar {
     this.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(1.4), transparent: true, opacity: .85, depthWrite: false, toneMapped: false }));
     this.ring.position.y = .04; this.ring.renderOrder = 2; this.root.add(this.ring);
     this.mixer = new THREE.AnimationMixer(this.model);
-    for (const [n, clip] of Object.entries(CLIPS)) {
+    for (const [n, clip] of Object.entries((key && MODEL_CLIPS[key]) || CLIPS)) {
       const a = this.mixer.clipAction(clip); this.acts.set(n, a);
       if (/Hit|Jump_Start|Jump_Land|Shoot|Chop|Throw|Spellcast_Raise|Cheer|Death|Dodge/.test(n)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     }

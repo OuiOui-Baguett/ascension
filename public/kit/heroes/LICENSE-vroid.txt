@@ -1,0 +1,6 @@
+Anime_F.json / Anime_F_atlas.png (skin « Opale »)
+Modèle d'origine : AvatarSample_F, échantillon officiel de VRoid Studio (VRoid Project, pixiv Inc.).
+Licence : CC0 — « The VRoid Studio models listed below are CC0 licensed. Copyright is waived, and there is no
+particular limit when using them. » (page officielle des modèles d'exemple VRoid, AvatarSample D à G).
+Modifié pour le jeu : maillages fusionnés, textures regroupées en un atlas, expressions et physique retirées,
+animations KayKit Adventurers (CC0) transposées sur son squelette.
