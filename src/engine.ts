@@ -9,6 +9,10 @@ import { BlendFunction, Effect, EffectComposer, RenderPass, EffectPass, BloomEff
 export type Quality = 'high' | 'medium' | 'low';
 export const TOUCH = matchMedia('(pointer: coarse)').matches;
 const qp = new URLSearchParams(location.search).get('quality');
+let saved: string | null = null; try { saved = localStorage.getItem('nfg.gfx'); } catch { /* */ }
+const pick = (v: string | null) => (v === 'low' || v === 'medium' || v === 'high' ? v : null);
+/** Qualité graphique : URL > choix du joueur (Réglages) > automatique (équilibré sur téléphone, beau sur PC). */
+export const QUALITY: Quality = pick(qp) ?? pick(saved) ?? (TOUCH ? 'medium' : 'high');
 
 /** Garde-fou anti écran blanc : un reflet de soleil sur une facette lisse ou un empilement d'effets
  *  peut dépasser la limite du tampon (65504) ou produire un pixel invalide (NaN/Inf) ; le halo du
@@ -32,12 +36,13 @@ export class Engine {
   onShadows: (on: boolean) => void = () => {};
   lost: (() => void) | null = null;
   constructor(canvas: HTMLCanvasElement, public scene: THREE.Scene, public camera: THREE.PerspectiveCamera) {
-    this.quality = qp === 'low' || qp === 'medium' || qp === 'high' ? qp : TOUCH ? 'low' : 'high';
+    this.quality = QUALITY;
     const dpr = devicePixelRatio || 1;
-    // téléphone : on démarre à 1 pixel par point et on descend jusqu'à 0,65 si ça rame (fluidité avant finesse)
-    this.maxRatio = Math.min(dpr, TOUCH ? 1.25 : this.quality === 'low' ? 1.5 : 2);
-    this.minRatio = Math.min(this.maxRatio, TOUCH ? .65 : 1);
-    this.ratio = TOUCH ? Math.min(1, this.maxRatio) : this.maxRatio;
+    // téléphone : image nette par défaut (1,5 pixel par point en « équilibré »), et on ne descend que si ça rame vraiment
+    const q = this.quality;
+    this.maxRatio = Math.min(dpr, q === 'high' ? 2 : q === 'medium' ? (TOUCH ? 1.75 : 1.75) : 1.25);
+    this.minRatio = Math.min(this.maxRatio, TOUCH ? (q === 'low' ? .75 : 1) : 1);
+    this.ratio = Math.min(this.maxRatio, TOUCH ? (q === 'high' ? 2 : q === 'medium' ? 1.5 : 1) : this.maxRatio);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, depth: true, powerPreference: 'high-performance' });
     // iPhone : si la mémoire graphique déborde, on prévient au lieu de figer l'écran
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost?.(); });
@@ -47,7 +52,7 @@ export class Engine {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(this.ratio);
     // anticrénelage matériel (MSAA x4) sur PC : bords des feuillages et des toits plus propres que le SMAA seul
-    const msaa = !TOUCH && this.quality !== 'low' ? 4 : 0;
+    const msaa = this.quality !== 'low' ? Math.min(4, this.renderer.capabilities.maxSamples || 0) : 0;
     this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: msaa });
     this.composer.addPass(new RenderPass(scene, camera));
     this.composer.addPass(new EffectPass(camera, new ClampHDR()));
@@ -55,7 +60,7 @@ export class Engine {
     // seul ce qui dépasse 1 (sorts, flammes, éclats) s'illumine : le décor reste net et coloré
     const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.15, luminanceSmoothing: .3, intensity: .85, radius: .65, resolutionScale: TOUCH ? .5 : 1 } as any);
     this.composer.addPass(new EffectPass(camera, bloom, new HueSaturationEffect({ saturation: .24 }), new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }), new BrightnessContrastEffect({ contrast: .07 }),
-      new VignetteEffect({ darkness: .32, offset: .3 }), ...(msaa || TOUCH ? [] : [new SMAAEffect({ preset: SMAAPreset.HIGH })])));
+      new VignetteEffect({ darkness: .32, offset: .3 }), ...(msaa ? [] : [new SMAAEffect({ preset: TOUCH ? SMAAPreset.LOW : SMAAPreset.HIGH })])));
     this.resize();
     addEventListener('resize', () => this.resize());
   }

@@ -2,9 +2,10 @@
 // de textures est tuée par le système et rechargée en boucle. On partage chaque image entre tous les
 // modèles qui l'utilisent et on réduit les grandes images sur écran tactile.
 import * as THREE from 'three';
-import { TOUCH } from './engine';
+import { TOUCH, QUALITY } from './engine';
 
-export const TEX_MAX = TOUCH ? 512 : 4096;
+/** téléphone : 1024 px max (512 en « fluide ») ; les images étant partagées, ça tient en mémoire */
+export const TEX_MAX = TOUCH ? (QUALITY === 'low' ? 512 : 1024) : 4096;
 
 /** Réduit une image trop grande (ImageBitmap, <img> ou canvas) ; libère l'ancienne si possible. */
 export function shrinkImage<T extends { width: number; height: number }>(img: T, max = TEX_MAX): T | HTMLCanvasElement {

@@ -103,7 +103,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
   scene.add(new THREE.HemisphereLight('#cfe6ff', '#8a7a52', .7));
   const sun = new THREE.DirectionalLight('#fff0d8', 2.7);
   sun.castShadow = quality !== 'low';
-  const sm = high ? 4096 : 2048;
+  const sm = high ? (TOUCH ? 2048 : 4096) : TOUCH ? 1024 : 2048;
   sun.shadow.mapSize.set(sm, sm);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 5, far: 160 });
   sun.shadow.bias = -.0004; sun.shadow.normalBias = .035; sun.shadow.radius = 3;
@@ -333,7 +333,7 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
     });
     const bladeM = mk(false), flowerM = mk(true);
     // herbe allégée : moins de brins, un peu plus larges, sur un sol texturé qui fait le reste
-    const dens = quality === 'high' ? 10 : quality === 'medium' ? 5 : TOUCH ? 2 : 3, TILE = 8;   // île agrandie : même nombre de brins au total
+    const dens = quality === 'high' ? 10 : quality === 'medium' ? (TOUCH ? 4 : 5) : TOUCH ? 2 : 3, TILE = 8;   // île agrandie : même nombre de brins au total
     const blocked = (x: number, z: number) => SOLIDS.some(s => s.k === 'c' ? Math.hypot(x - s.x, z - s.z) < s.r + .1 : x > s.x0 - .1 && x < s.x1 + .1 && z > s.z0 - .1 && z < s.z1 + .1);
     for (let tz = G.z0; tz < G.z0 + G.h; tz += TILE) for (let tx = G.x0; tx < G.x0 + G.w; tx += TILE) {
       const off: number[] = [], dat: number[] = [], fOff: number[] = [], fDat: number[] = [];
@@ -537,9 +537,9 @@ export function buildWorld(scene: THREE.Scene, quality: string, P: PSys, kit?: K
 
   // ---------- buissons, fleurs hautes, coquillages ----------
   const bushM = std('#356f24', { roughness: .95 }), bush2 = std('#4a8f2e', { roughness: .95 });
-  if (kit) { kitGround(kit, scene, quality === 'low' || city); if (!city && !TOUCH) villageClutter(kit, kitG); }
+  if (kit) { kitGround(kit, scene, quality === 'low' || city); if (!city && quality !== 'low') villageClutter(kit, kitG); }
   // d'autres îles à l'horizon : montagnes boisées KayKit posées au large (décor seulement, noyées dans la brume)
-  if (kit && !city && !TOUCH) {
+  if (kit && !city && quality !== 'low') {
     const far = ['kk_mountain_B_grass_trees', 'kk_mountain_A_grass_trees', 'kk_mountain_C_grass_trees', 'kk_mountain_B_grass_trees', 'kk_mountain_A_grass_trees', 'kk_mountain_C_grass_trees'];
     far.forEach((n, i) => {
       // loin et à moitié noyées : on ne voit que les sommets boisés, pas le socle hexagonal du modèle

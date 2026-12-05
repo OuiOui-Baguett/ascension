@@ -24,6 +24,7 @@ export function initSettings(inp: Input, refresh: () => void) {
       <label class="slider"><span>${touch ? 'Sensibilité du doigt' : 'Sensibilité de la souris'} <b id="v-sens"></b></span><input id="r-sens" type="range" min="0.25" max="3" step="0.05"></label>
       <label class="slider"><span>Champ de vision <b id="v-fov"></b></span><input id="r-fov" type="range" min="65" max="105" step="1"></label>
       <label class="check"><input id="c-inv" type="checkbox"><span>Inverser l'axe vertical</span></label>
+      <label class="slider"><span>Graphismes <b id="v-gfx"></b></span><span class="seg" id="s-gfx"><button data-q="low">Fluide</button><button data-q="medium">Équilibré</button><button data-q="high">Beau</button></span></label>
       <label class="check t-only"><input id="c-auto" type="checkbox"><span>Tir automatique quand un adversaire est dans le viseur</span></label>
       <label class="slider t-only"><span>Taille des boutons <b id="v-pad"></b></span><input id="r-pad" type="range" min="0.8" max="1.35" step="0.05"></label>
       <p class="note k-only">Clique sur une touche puis appuie sur la nouvelle (clavier, bouton de souris ou molette). <kbd>Échap</kbd> annule, <kbd>Retour</kbd> efface.</p>
@@ -36,6 +37,14 @@ export function initSettings(inp: Input, refresh: () => void) {
   rs.oninput = () => { prefs.sens = +rs.value; savePrefs(); show(); };
   rf.oninput = () => { prefs.fov = +rf.value; savePrefs(); show(); };
   ci.onchange = () => { prefs.invY = ci.checked; savePrefs(); };
+  // qualité graphique : enregistrée puis appliquée au rechargement (textures, ombres et résolution se décident au démarrage)
+  let curQ = 'auto'; try { curQ = localStorage.getItem('nfg.gfx') ?? 'auto'; } catch { /* */ }
+  const live = (document.documentElement.dataset.gfx ?? '');
+  for (const b of box.querySelectorAll<HTMLButtonElement>('#s-gfx button')) {
+    b.classList.toggle('on', b.dataset.q === (curQ === 'auto' ? live : curQ));
+    b.onclick = () => { try { localStorage.setItem('nfg.gfx', b.dataset.q!); } catch { /* */ } location.reload(); };
+  }
+  $('#v-gfx').textContent = curQ === 'auto' ? '(auto)' : '';
   const ca = $('#c-auto') as HTMLInputElement, rp = $('#r-pad') as HTMLInputElement;
   const showT = () => { ca.checked = prefs.auto; rp.value = String(prefs.pad); $('#v-pad').textContent = `× ${prefs.pad.toFixed(2)}`; document.documentElement.style.setProperty('--pad', String(prefs.pad)); };
   ca.onchange = () => { prefs.auto = ca.checked; savePrefs(); };

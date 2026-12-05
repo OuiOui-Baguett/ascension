@@ -42,6 +42,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, .08, 1000);
 scene.add(camera);
 const engine = new Engine(canvas, scene, camera);
+document.documentElement.dataset.gfx = engine.quality;
 // le ciel (HDRI CC0, Poly Haven) éclaire aussi le décor : reflets et lumière ambiante teintés par le ciel
 new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'tex/sky.jpg', t => {
   shrinkTexture(t, TOUCH ? 512 : 4096);
